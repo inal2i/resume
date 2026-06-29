@@ -16,6 +16,7 @@
         <UmlModule v-else-if="module.kind === 'uml' && module.umlVisible" :module="module" />
         <CalendarModule v-else-if="module.kind === 'calendar' && module.calendarVisible" :module="module" />
         <HtmlModule v-else-if="module.kind === 'html'" :module="module" />
+        <ServicesModule v-else-if="module.kind === 'services'" :module="module" />
         <SpawnModule v-else-if="module.kind === 'spawn'" :module="module" />
       </article>
     </template>
@@ -34,6 +35,7 @@ import UmlModule from './modules/UmlModule.vue'
 import CalendarModule from './modules/CalendarModule.vue'
 import HtmlModule from './modules/HtmlModule.vue'
 import SpawnModule from './modules/SpawnModule.vue'
+import ServicesModule from './modules/ServicesModule.vue'
 
 const { state } = useStore()
 
