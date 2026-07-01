@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div class="label">WEAPON · СТЕК</div>
+    <div class="label">WEAPON</div>
     <h3 class="title">СТЕК</h3>
 
     <div class="section-label">CORE</div>

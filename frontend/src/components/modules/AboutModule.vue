@@ -1,6 +1,5 @@
 <template>
-  <div style="position:relative">
-    <span class="tape" />
+  <div>
     <div class="label">ABOUT</div>
     <h3 class="title">О себе</h3>
     <p class="bio">Проектирую и поддерживаю масштабируемые микросервисные архитектуры в высоконагруженных системах. Ценю надёжность, производительность и чистый, поддерживаемый код. Вырос в крупных техкомпаниях и кросс-функциональных командах.</p>
@@ -20,7 +19,6 @@ defineProps(['module'])
 </script>
 
 <style scoped>
-.tape { position: absolute; top: -10px; left: 26px; width: 74px; height: 20px; background: var(--tape); border: 1px solid var(--panel-line); transform: rotate(-3deg); display: block; }
 .label { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
 .title { font-family: 'Big Shoulders Display', sans-serif; font-weight: 800; font-size: 26px; line-height: .95; text-transform: uppercase; letter-spacing: .01em; margin: 2px 0 12px; color: var(--ink); }
 .bio { color: var(--ink); font-size: 14px; line-height: 1.6; margin: 0 0 14px; }

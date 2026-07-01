@@ -4,7 +4,7 @@
     <h3 class="title">ОПЫТ</h3>
     <div class="entries">
       <div
-        v-for="e in module.entries"
+        v-for="(e, i) in module.entries"
         :key="e.company"
         class="entry"
         @mouseenter="show(e, $event)"
@@ -13,7 +13,7 @@
         @touchstart.prevent="showTouch(e, $event)"
       >
         <span class="entry-dot" />
-        <div class="entry-range">{{ e.range }} · {{ e.dur }}</div>
+        <div class="entry-range">{{ e.range }}<template v-if="i !== 0"> · {{ e.dur }}</template></div>
         <div class="entry-company">{{ e.company }}</div>
         <div class="entry-role">{{ e.role }}</div>
       </div>
