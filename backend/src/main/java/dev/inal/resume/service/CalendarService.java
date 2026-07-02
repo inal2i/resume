@@ -293,7 +293,7 @@ public class CalendarService {
                         </tr>
                         <tr>
                           <td style="padding:16px 32px;border-top:1px solid #2a2a2a;">
-                            <span style="font-size:12px;color:#555;">inal.tuaev.ru · Inal Tuaev · Backend Architect</span>
+                            <span style="font-size:12px;color:#555;">inal.tuaev.ru · Inal Tuaev · Backend Developer</span>
                           </td>
                         </tr>
                       </table>

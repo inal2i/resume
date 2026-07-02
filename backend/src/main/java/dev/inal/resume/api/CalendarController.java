@@ -131,7 +131,7 @@ public class CalendarController {
                         <a href="%s" class="card-btn">← Вернуться на сайт</a>
                       </div>
                       <div class="card-footer">
-                        <span class="card-meta">inal.tuaev.ru · Inal Tuaev · Backend Architect</span>
+                        <span class="card-meta">inal.tuaev.ru · Inal Tuaev · Backend Developer</span>
                       </div>
                     </div>
                   </div>

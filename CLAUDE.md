@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Интерактивный сайт-резюме Inala Tuaeva в стиле RPG «character sheet». AI-гид управляет страницей через структурированный JSON: переставляет модули, меняет темы, создаёт UML-диаграммы и открывает бронирование встречи.
+Интерактивный сайт-резюме Inala Tuaeva в стиле RPG «character sheet». AI-ассистент управляет страницей через структурированный JSON: переставляет модули, меняет темы, создаёт UML-диаграммы и открывает бронирование встречи.
 
 ## Commands
 
