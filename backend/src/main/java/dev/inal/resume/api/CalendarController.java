@@ -11,12 +11,15 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/calendar")
 public class CalendarController {
 
     private static final Logger log = LoggerFactory.getLogger(CalendarController.class);
+    private static final Pattern EMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private final CalendarService calendarService;
 
     @Value("${app.base-url:https://inal.tuaev.ru}")
@@ -29,7 +32,7 @@ public class CalendarController {
     @GetMapping("/slots")
     public ResponseEntity<?> slots(@RequestParam String date) {
         try {
-            List<String> slots = calendarService.getAvailableSlots(LocalDate.parse(date));
+            List<CalendarService.Slot> slots = calendarService.getAvailableSlots(LocalDate.parse(date));
             return ResponseEntity.ok(Map.of("slots", slots));
         } catch (Exception e) {
             log.error("Failed to load slots for date={}: {}", date, e.getMessage(), e);
@@ -39,28 +42,60 @@ public class CalendarController {
 
     @PostMapping("/book")
     public ResponseEntity<?> book(@RequestBody BookRequest req) {
+        String email = req.email() != null ? req.email().trim() : "";
+        if (!EMAIL_PATTERN.matcher(email).matches()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "Некорректный email"));
+        }
         try {
+            int duration = req.durationMinutes() != null ? req.durationMinutes() : 60;
             String eventId = calendarService.bookSlot(
-                    LocalDate.parse(req.date()), req.time(), req.name(),
-                    req.email(), req.topic(), req.description());
+                    LocalDate.parse(req.date()), req.time(), duration, req.name(),
+                    email, req.topic(), req.description());
             return ResponseEntity.ok(Map.of("success", true, "eventId", eventId));
+        } catch (IllegalArgumentException e) {
+            log.warn("Booking rejected date={} time={}: {}", req.date(), req.time(), e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error",
+                    "Недопустимая длительность встречи — от 15 минут до 4 часов"));
+        } catch (IllegalStateException e) {
+            log.warn("Booking rejected date={} time={}: {}", req.date(), req.time(), e.getMessage());
+            return ResponseEntity.status(409).body(Map.of("success", false, "error",
+                    "Это время уже занято или выходит за рабочие часы. Выберите другой слот"));
         } catch (Exception e) {
             log.error("Booking failed date={} time={} name={}: {}", req.date(), req.time(), req.name(), e.getMessage(), e);
-            return ResponseEntity.status(500).body(Map.of("success", false, "error", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("success", false, "error",
+                    "Не удалось забронировать встречу. Попробуйте позже"));
         }
     }
 
     @GetMapping(value = "/cancel/{eventId}", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> cancel(@PathVariable String eventId) {
+    public ResponseEntity<String> cancel(@PathVariable String eventId,
+                                         @RequestParam(name = "by", defaultValue = "guest") String by,
+                                         @RequestParam(name = "token", required = false) String token) {
+        boolean byOwner = "owner".equals(by);
+        if (byOwner && !calendarService.isOwnerCancelTokenValid(eventId, token)) {
+            log.warn("Owner cancel rejected for event {}: invalid token", eventId);
+            return ResponseEntity.status(403)
+                    .contentType(MediaType.TEXT_HTML)
+                    .body(cancelPage("Ошибка", "Ссылка недействительна",
+                            "Эта ссылка отмены недействительна. Используйте ссылку из письма-уведомления.", true));
+        }
         try {
-            String guestName = calendarService.cancelEvent(eventId);
+            CalendarService.CancelledEvent info = calendarService.cancelEvent(eventId, byOwner);
+            String heading;
+            String body;
+            if (byOwner) {
+                heading = "Встреча отменена";
+                body = "Встреча с гостем <strong style=\"color:#f5f5f5;\">" + escHtml(info.guestName()) + "</strong> отменена и удалена из календаря."
+                        + (info.guestEmail() != null && !info.guestEmail().isBlank()
+                            ? " Уведомление отправлено на " + escHtml(info.guestEmail()) + "."
+                            : " Email гостя не найден — уведомление не отправлено.");
+            } else {
+                heading = "Привет, " + escHtml(info.guestName()) + "!";
+                body = "Ваша встреча с <strong style=\"color:#f5f5f5;\">Inal Tuaev</strong> успешно отменена. Событие удалено из календаря.";
+            }
             return ResponseEntity.ok()
                     .contentType(MediaType.TEXT_HTML)
-                    .body(cancelPage(
-                            "Встреча отменена",
-                            "Привет, " + escHtml(guestName) + "!",
-                            "Ваша встреча с <strong style=\"color:#f5f5f5;\">Inal Tuaev</strong> успешно отменена. Событие удалено из календаря.",
-                            false));
+                    .body(cancelPage("Встреча отменена", heading, body, false));
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             int code = e.getStatusCode();
             log.warn("Cancel event {}: HTTP {}", eventId, code);
