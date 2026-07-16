@@ -7,6 +7,7 @@ import com.google.api.services.calendar.Calendar;
 import com.google.api.services.calendar.CalendarScopes;
 import com.google.api.services.calendar.model.Event;
 import com.google.api.services.calendar.model.EventDateTime;
+import com.google.api.services.calendar.model.Events;
 import com.google.api.services.calendar.model.FreeBusyCalendar;
 import com.google.api.services.calendar.model.FreeBusyRequest;
 import com.google.api.services.calendar.model.FreeBusyRequestItem;
@@ -199,6 +200,49 @@ public class CalendarService {
         sendConfirmation(email, name, date, time, durationMinutes, topic, description, eventId);
         sendOwnerNotification(name, email, date, time, durationMinutes, topic, description, eventId);
         return eventId;
+    }
+
+    /** Предстоящее событие календаря; inProgress = событие уже началось, но ещё не закончилось. */
+    public record UpcomingEvent(String title, String start, String end, boolean inProgress) {}
+
+    /**
+     * Возвращает до {@code maxCount} ближайших событий в окне {@code daysAhead} дней от текущего момента.
+     * timeMin в Google API фильтрует по времени окончания, поэтому уже идущее событие попадает в выборку.
+     */
+    public List<UpcomingEvent> getUpcomingEvents(int maxCount, int daysAhead) throws Exception {
+        ZoneId zone = ZoneId.of(TIME_ZONE);
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        Events response = client.events().list(CALENDAR_ID)
+                .setTimeMin(new DateTime(now.toInstant().toEpochMilli()))
+                .setTimeMax(new DateTime(now.plusDays(daysAhead).toInstant().toEpochMilli()))
+                .setSingleEvents(true)
+                .setOrderBy("startTime")
+                .setMaxResults(maxCount)
+                .execute();
+        List<Event> items = response.getItems() != null ? response.getItems() : Collections.emptyList();
+
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+        List<UpcomingEvent> result = new ArrayList<>();
+        for (Event e : items) {
+            String title = e.getSummary() != null ? e.getSummary() : "(без названия)";
+            // У событий «на весь день» заполнен только date, у обычных — dateTime
+            if (e.getStart() != null && e.getStart().getDateTime() != null) {
+                ZonedDateTime start = Instant.ofEpochMilli(e.getStart().getDateTime().getValue()).atZone(zone);
+                ZonedDateTime end = e.getEnd() != null && e.getEnd().getDateTime() != null
+                        ? Instant.ofEpochMilli(e.getEnd().getDateTime().getValue()).atZone(zone)
+                        : null;
+                boolean inProgress = !start.isAfter(now) && end != null && end.isAfter(now);
+                result.add(new UpcomingEvent(title, start.format(fmt),
+                        end != null ? end.format(fmt) : "", inProgress));
+            } else if (e.getStart() != null && e.getStart().getDate() != null) {
+                String startDay = e.getStart().getDate().toStringRfc3339();
+                String endDay = e.getEnd() != null && e.getEnd().getDate() != null
+                        ? e.getEnd().getDate().toStringRfc3339() : "";
+                boolean inProgress = startDay.compareTo(now.toLocalDate().toString()) <= 0;
+                result.add(new UpcomingEvent(title + " (весь день)", startDay, endDay, inProgress));
+            }
+        }
+        return result;
     }
 
     /** Данные отменённой встречи, извлечённые из события календаря. */

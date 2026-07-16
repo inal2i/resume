@@ -31,4 +31,5 @@ dependencies {
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.23.0'
     implementation 'com.google.http-client:google-http-client-jackson2:1.44.1'
     implementation 'org.springframework.boot:spring-boot-starter-mail'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
 }

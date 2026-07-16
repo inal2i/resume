@@ -31,6 +31,9 @@ server:
   port: 8080
 
 app:
+  security:
+    user: ${CHAT_AUTH_USER:chat}
+    password: ${CHAT_AUTH_PASSWORD:}
   base-url: ${APP_BASE_URL:https://inal.tuaev.ru}
   media-path: /home/historeel/resume/media/
   cancel-secret: ${CANCEL_SECRET:${MAIL_PASSWORD:}}

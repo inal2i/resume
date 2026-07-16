@@ -5,6 +5,8 @@ import dev.inal.resume.service.ThemeService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -30,11 +32,14 @@ public class ChatController {
     }
 
     @PostMapping(value = "/chat", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> chat(@RequestBody ChatRequest request) {
+    public ResponseEntity<?> chat(@RequestBody ChatRequest request, Authentication authentication) {
         if (request.messages() == null || request.messages().isEmpty()) {
             return ResponseEntity.badRequest().body("No messages provided");
         }
-        return ResponseEntity.ok(resumeAgent.respond(request.messages()));
+        boolean owner = authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+        return ResponseEntity.ok(resumeAgent.respond(request.messages(), owner));
     }
 
     @PostMapping(value = "/theme", produces = MediaType.APPLICATION_JSON_VALUE)
