@@ -7,6 +7,7 @@ import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class CalendarEventsTool {
@@ -27,14 +28,14 @@ public class CalendarEventsTool {
             включая событие, которое идёт прямо сейчас (inProgress = true). \
             Для каждого события: название, время начала и окончания (МСК).
             """)
-    public List<CalendarService.UpcomingEvent> getUpcomingEvents() {
+    public Object getUpcomingEvents() {
         try {
             List<CalendarService.UpcomingEvent> events = calendarService.getUpcomingEvents(MAX_EVENTS, DAYS_AHEAD);
             log.info("Upcoming events tool call: {} event(s) returned", events.size());
             return events;
         } catch (Exception e) {
             log.error("Failed to fetch upcoming events: {}", e.getMessage(), e);
-            throw new IllegalStateException("Не удалось получить события календаря: " + e.getMessage());
+            return Map.of("error", "Не удалось получить события календаря: " + e.getMessage());
         }
     }
 }

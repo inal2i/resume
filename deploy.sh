@@ -46,7 +46,15 @@ fi
 if pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1; then
     echo "  Останавливаю старый процесс..."
     pkill -f "java.*$JAR_NAME" || true
-    sleep 2
+    for i in $(seq 1 15); do
+        pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1 || break
+        sleep 1
+    done
+    if pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1; then
+        echo "  Процесс не завершился за 15 с, kill -9..."
+        pkill -9 -f "java.*$JAR_NAME" || true
+        sleep 1
+    fi
 fi
 
 nohup java -jar "$DEPLOY_DIR/$JAR_NAME" \

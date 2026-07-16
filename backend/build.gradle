@@ -14,6 +14,7 @@ java {
 repositories {
     mavenCentral()
     maven { url 'https://repo.spring.io/milestone' }
+    maven { url 'https://mvn.mchv.eu/repository/mchv/' }
 }
 
 dependencyManagement {
@@ -32,4 +33,7 @@ dependencies {
     implementation 'com.google.http-client:google-http-client-jackson2:1.44.1'
     implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation platform('it.tdlight:tdlight-java-bom:3.5.3+td.1.8.65')
+    implementation 'it.tdlight:tdlight-java'
+    implementation group: 'it.tdlight', name: 'tdlight-natives', classifier: 'linux_amd64_gnu_ssl3'
 }

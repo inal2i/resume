@@ -8,6 +8,7 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class MailboxTool {
@@ -37,7 +38,7 @@ public class MailboxTool {
             Для каждого письма: отправитель, тема, дата (МСК), признак непрочитанности \
             и фрагмент текста. Если Инал не уточнил ящик, спроси или используй listMailboxes.
             """)
-    public List<MailboxService.EmailPreview> getEmails(
+    public Object getEmails(
             @ToolParam(description = "адрес ящика, например inal4353@mail.ru") String mailbox,
             @ToolParam(description = "true — только непрочитанные письма, false — все подряд") boolean unreadOnly,
             @ToolParam(description = "сколько писем вернуть, от 1 до 10") int limit) {
@@ -49,7 +50,7 @@ public class MailboxTool {
             return emails;
         } catch (Exception e) {
             log.error("Failed to fetch emails from '{}': {}", mailbox, e.getMessage(), e);
-            throw new IllegalStateException("Не удалось получить письма: " + e.getMessage());
+            return Map.of("error", "Не удалось получить письма: " + e.getMessage());
         }
     }
 }

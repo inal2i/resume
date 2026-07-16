@@ -57,3 +57,14 @@ app:
         port: 993
         username: support@zpshka.ru
         password: ${ZPSHKA_IMAP_PASSWORD:}
+  telegram:
+    session-dir: ${TELEGRAM_SESSION_DIR:${user.home}/.telegram-sessions}
+    accounts:
+      - phone: "+79188207802"
+        description: личный основной аккаунт (@inal2i)
+        api-id: ${TELEGRAM_API_ID_PERSONAL:}
+        api-hash: ${TELEGRAM_API_HASH_PERSONAL:}
+      - phone: "+79931820822"
+        description: рабочий аккаунт для автоматизаций
+        api-id: ${TELEGRAM_API_ID_WORK:}
+        api-hash: ${TELEGRAM_API_HASH_WORK:}
