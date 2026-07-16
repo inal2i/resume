@@ -37,3 +37,23 @@ app:
   base-url: ${APP_BASE_URL:https://inal.tuaev.ru}
   media-path: /home/historeel/resume/media/
   cancel-secret: ${CANCEL_SECRET:${MAIL_PASSWORD:}}
+  mailboxes:
+    list:
+      - address: inal4353@mail.ru
+        description: личный основной ящик
+        host: imap.mail.ru
+        port: 993
+        username: inal4353@mail.ru
+        password: ${MAILRU_IMAP_PASSWORD:}
+      - address: inaltuaev@gmail.com
+        description: личный ящик — Google-сервисы и, как правило, нероссийские сервисы
+        host: imap.gmail.com
+        port: 993
+        username: inaltuaev@gmail.com
+        password: ${GMAIL_IMAP_PASSWORD:}
+      - address: support@zpshka.ru
+        description: обращения в поддержку сайта zpshka.ru
+        host: imap.timeweb.ru
+        port: 993
+        username: support@zpshka.ru
+        password: ${ZPSHKA_IMAP_PASSWORD:}

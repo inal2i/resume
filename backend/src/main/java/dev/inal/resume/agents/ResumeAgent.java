@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.inal.resume.api.ChatRequest;
 import dev.inal.resume.tools.CalendarEventsTool;
 import dev.inal.resume.tools.EmailTool;
+import dev.inal.resume.tools.MailboxTool;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
@@ -252,19 +253,24 @@ public class ResumeAgent {
     private static final String OWNER_RULES = """
 
             Собеседник — сам Инал. Дополнительные правила:
-            - спрашивает о ближайших событиях/встречах/занятости → вызови инструмент getUpcomingEvents и перескажи результат""";
+            - спрашивает о ближайших событиях/встречах/занятости → вызови инструмент getUpcomingEvents и перескажи результат
+            - спрашивает про свою почту/письма/входящие → определи нужный ящик (listMailboxes, если неясно), \
+            затем вызови getEmails и кратко перескажи письма; если ящик не назван и по контексту не понятен — уточни""";
 
     private final ChatClient chatClient;
     private final ObjectMapper objectMapper;
     private final EmailTool emailTool;
     private final CalendarEventsTool calendarEventsTool;
+    private final MailboxTool mailboxTool;
 
     public ResumeAgent(ChatClient.Builder chatClientBuilder, ObjectMapper objectMapper,
-                       EmailTool emailTool, CalendarEventsTool calendarEventsTool) {
+                       EmailTool emailTool, CalendarEventsTool calendarEventsTool,
+                       MailboxTool mailboxTool) {
         this.chatClient = chatClientBuilder.build();
         this.objectMapper = objectMapper;
         this.emailTool = emailTool;
         this.calendarEventsTool = calendarEventsTool;
+        this.mailboxTool = mailboxTool;
     }
 
     public Map<String, Object> respond(List<ChatRequest.Message> messages, boolean owner) {
@@ -273,7 +279,9 @@ public class ResumeAgent {
                 .collect(Collectors.joining("\n"));
 
         String systemPrompt = owner ? SYSTEM_PROMPT + OWNER_RULES : SYSTEM_PROMPT;
-        Object[] tools = owner ? new Object[]{emailTool, calendarEventsTool} : new Object[]{emailTool};
+        Object[] tools = owner
+                ? new Object[]{emailTool, calendarEventsTool, mailboxTool}
+                : new Object[]{emailTool};
 
         String prompt = systemPrompt + "\n\nФАКТЫ:\n" + FACTS + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
         String raw = chatClient.prompt().user(prompt).tools(tools).call().content();
