@@ -8,6 +8,7 @@ import dev.inal.resume.tools.EmailTool;
 import dev.inal.resume.tools.MailboxTool;
 import dev.inal.resume.tools.MaxTool;
 import dev.inal.resume.tools.TelegramTool;
+import dev.inal.resume.tools.WebSearchTool;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
 
@@ -239,6 +240,8 @@ public class ResumeAgent {
             - просят нарисовать схему/архитектуру/флоу → uml size:wide с валидным Mermaid (flowchart LR/TD, sequenceDiagram, classDiagram)
             - хотят встретиться/созвониться/назначить встречу/обсудить оффер → calendar
             - хотят написать/отправить сообщение Иналу → уточни имя посетителя, его контакт для ответа (email, Telegram или телефон), тему и текст письма, затем вызови инструмент sendEmailToInal
+            - вопрос требует актуальной информации из интернета (новости, технологии, компании, события, документация) → \
+            вызови инструмент searchWeb и ответь на основе найденного, при необходимости укажи источник
             - хотят заказать разработку (сайт, сервис, приложение и т.п.) или задать вопрос по любому проекту → \
             ответь что Инал открыт для консультирования и заказной разработки, и предложи назначить встречу (calendar) \
             или отправить сообщение (собери данные и вызови sendEmailToInal)
@@ -273,10 +276,12 @@ public class ResumeAgent {
     private final MailboxTool mailboxTool;
     private final TelegramTool telegramTool;
     private final MaxTool maxTool;
+    private final WebSearchTool webSearchTool;
 
     public ResumeAgent(ChatClient.Builder chatClientBuilder, ObjectMapper objectMapper,
                        EmailTool emailTool, CalendarEventsTool calendarEventsTool,
-                       MailboxTool mailboxTool, TelegramTool telegramTool, MaxTool maxTool) {
+                       MailboxTool mailboxTool, TelegramTool telegramTool, MaxTool maxTool,
+                       WebSearchTool webSearchTool) {
         this.chatClient = chatClientBuilder.build();
         this.objectMapper = objectMapper;
         this.emailTool = emailTool;
@@ -284,6 +289,7 @@ public class ResumeAgent {
         this.mailboxTool = mailboxTool;
         this.telegramTool = telegramTool;
         this.maxTool = maxTool;
+        this.webSearchTool = webSearchTool;
     }
 
     public Map<String, Object> respond(List<ChatRequest.Message> messages, boolean owner) {
@@ -293,8 +299,8 @@ public class ResumeAgent {
 
         String systemPrompt = owner ? SYSTEM_PROMPT + OWNER_RULES : SYSTEM_PROMPT;
         Object[] tools = owner
-                ? new Object[]{emailTool, calendarEventsTool, mailboxTool, telegramTool, maxTool}
-                : new Object[]{emailTool};
+                ? new Object[]{emailTool, calendarEventsTool, mailboxTool, telegramTool, maxTool, webSearchTool}
+                : new Object[]{emailTool, webSearchTool};
 
         String prompt = systemPrompt + "\n\nФАКТЫ:\n" + FACTS + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
         String raw = chatClient.prompt().user(prompt).tools(tools).call().content();
