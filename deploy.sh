@@ -25,11 +25,12 @@ cd "$SCRIPT_DIR/backend"
 JAR_PATH=$(find "$SCRIPT_DIR/backend/build/libs" -name "*.jar" ! -name "*plain*" | head -1)
 echo "  JAR: $JAR_PATH"
 
-# ── 3. Копируем JAR и .env на сервер ─────────────────────────────────────────
+# ── 3. Копируем JAR, .env и watchdog на сервер ───────────────────────────────
 echo "▶ Копирование на сервер..."
 ssh "$SERVER" "mkdir -p $DEPLOY_DIR"
 scp "$JAR_PATH" "$SERVER:$DEPLOY_DIR/$JAR_NAME"
 scp "$SCRIPT_DIR/.env" "$SERVER:$DEPLOY_DIR/.env"
+scp "$SCRIPT_DIR/backend/watchdog/watchdog.py" "$SERVER:$DEPLOY_DIR/watchdog.py"
 
 # ── 4. Перезапуск приложения ─────────────────────────────────────────────────
 echo "▶ Запуск приложения..."
@@ -68,4 +69,24 @@ nohup java -jar "$DEPLOY_DIR/$JAR_NAME" \
     >> "$DEPLOY_DIR/app.log" 2>&1 < /dev/null &
 echo "$!" > "$DEPLOY_DIR/app.pid"
 echo "✓ Готово. PID: $(cat $DEPLOY_DIR/app.pid)"
+
+# ── 5. Перезапуск watchdog-агента (независимо от приложения) ────────────────
+echo "▶ Запуск watchdog..."
+if pgrep -f "python3.*watchdog.py" > /dev/null 2>&1; then
+    echo "  Останавливаю старый watchdog..."
+    pkill -f "python3.*watchdog.py" || true
+    for i in $(seq 1 15); do
+        pgrep -f "python3.*watchdog.py" > /dev/null 2>&1 || break
+        sleep 1
+    done
+    if pgrep -f "python3.*watchdog.py" > /dev/null 2>&1; then
+        pkill -9 -f "python3.*watchdog.py" || true
+        sleep 1
+    fi
+fi
+
+nohup python3 "$DEPLOY_DIR/watchdog.py" \
+    >> "$DEPLOY_DIR/watchdog.log" 2>&1 < /dev/null &
+echo "$!" > "$DEPLOY_DIR/watchdog.pid"
+echo "✓ Watchdog готов. PID: $(cat $DEPLOY_DIR/watchdog.pid)"
 ENDSSH

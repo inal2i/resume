@@ -37,6 +37,17 @@ cd backend && ./gradlew bootJar
 - Задеплоить: `./deploy.sh`
 - Коммиты и деплои делать только по явной просьбе пользователя.
 
+### Watchdog
+
+Независимый health-check процесс на проде, следит за доступностью сайта и не зависит от жизни `resume.jar`.
+
+- Скрипт: `backend/watchdog/watchdog.py` (без внешних зависимостей, только stdlib)
+- Раз в 5 минут (`WATCHDOG_CHECK_INTERVAL`) проверяет `GET https://inal.tuaev.ru/`; после 5-минутной стартовой задержки (`WATCHDOG_STARTUP_DELAY`), чтобы не поймать 502 сразу после деплоя, пока JVM поднимается
+- После 2 подряд неудачных проверок шлёт письмо на `inal4353@mail.ru` (Gmail SMTP, те же `MAIL_USERNAME`/`MAIL_PASSWORD`, что и `CalendarService`), повторно — не чаще раза в 30 минут; при восстановлении сайта присылает отдельное письмо
+- Запускается тем же `./deploy.sh` (шаг 5), поднимается через `nohup` с собственными `watchdog.pid` / `watchdog.log`, независимо от `resume.jar`
+- Проверить логи: `ssh historeel@historeel.ru "tail -n 100 ~/resume/watchdog.log"`
+- Проверить, что процесс жив: `ssh historeel@historeel.ru "ps aux | grep watchdog.py"`
+
 ## Architecture
 
 ### Request flow

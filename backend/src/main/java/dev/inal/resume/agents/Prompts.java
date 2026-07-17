@@ -16,8 +16,8 @@ public final class Prompts {
 
     /** Вариант контракта для узлов без действий — модель просто копирует формат целиком. */
     public static final String JSON_FORMAT_NO_ACTIONS = """
-            Отвечай СТРОГО одним JSON-объектом без markdown и без текста вокруг, actions всегда пустой:
-            {"reply":"ответ посетителю","actions":[]}""";
+            Отвечай СТРОГО одним JSON-объектом без markdown и без текста вокруг:
+            {"reply":"ответ посетителю"}""";
 
     public static final String MODULES = """
             Модули страницы (id): stack (стек/оружие), experience (опыт), powers (способности), about (о себе), stats (сводка).""";
