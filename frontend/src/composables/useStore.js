@@ -333,7 +333,15 @@ async function send(text) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages: msgs.map(m => ({ role: m.role, text: m.text })) }),
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) {
+      const err = await res.json().catch(() => null)
+      if (err?.reply) {
+        state.messages = [...state.messages, { role: 'assistant', text: err.reply, modules: [] }]
+        state.loading = false
+        return
+      }
+      throw new Error(`HTTP ${res.status}`)
+    }
     const data = await res.json()
     const reply = data?.reply || '…'
     const sources = Array.isArray(data?.sources) ? data.sources : []

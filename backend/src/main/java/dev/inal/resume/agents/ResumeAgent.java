@@ -3,6 +3,7 @@ package dev.inal.resume.agents;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.inal.resume.api.ChatRequest;
+import dev.inal.resume.config.ToolCallLimiter;
 import dev.inal.resume.tools.CalendarEventsTool;
 import dev.inal.resume.tools.EmailTool;
 import dev.inal.resume.tools.MailboxTool;
@@ -277,11 +278,12 @@ public class ResumeAgent {
     private final TelegramTool telegramTool;
     private final MaxTool maxTool;
     private final WebSearchTool webSearchTool;
+    private final ToolCallLimiter toolCallLimiter;
 
     public ResumeAgent(ChatClient.Builder chatClientBuilder, ObjectMapper objectMapper,
                        EmailTool emailTool, CalendarEventsTool calendarEventsTool,
                        MailboxTool mailboxTool, TelegramTool telegramTool, MaxTool maxTool,
-                       WebSearchTool webSearchTool) {
+                       WebSearchTool webSearchTool, ToolCallLimiter toolCallLimiter) {
         this.chatClient = chatClientBuilder.build();
         this.objectMapper = objectMapper;
         this.emailTool = emailTool;
@@ -290,6 +292,7 @@ public class ResumeAgent {
         this.telegramTool = telegramTool;
         this.maxTool = maxTool;
         this.webSearchTool = webSearchTool;
+        this.toolCallLimiter = toolCallLimiter;
     }
 
     public Map<String, Object> respond(List<ChatRequest.Message> messages, boolean owner) {
@@ -304,13 +307,25 @@ public class ResumeAgent {
 
         String prompt = systemPrompt + "\n\nФАКТЫ:\n" + FACTS + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
         webSearchTool.resetSources();
+        toolCallLimiter.reset();
         String raw;
+        boolean toolLimitHit;
         List<Map<String, String>> sources;
         try {
             raw = chatClient.prompt().user(prompt).tools(tools).call().content();
+            toolLimitHit = toolCallLimiter.limitExceeded();
             sources = webSearchTool.collectedSources();
         } finally {
             webSearchTool.resetSources();
+            toolCallLimiter.reset();
+        }
+
+        if (raw == null || raw.isBlank()) {
+            String reply = toolLimitHit
+                    ? "Я слишком увлёкся сбором данных и упёрся в лимит обращений к инструментам. "
+                      + "Сформулируйте запрос конкретнее — например, укажите нужный аккаунт или чат."
+                    : "Не получилось сформировать ответ, попробуйте ещё раз.";
+            return Map.of("reply", reply, "actions", List.of());
         }
 
         try {
