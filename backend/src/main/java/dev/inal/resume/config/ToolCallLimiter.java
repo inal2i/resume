@@ -21,7 +21,12 @@ public class ToolCallLimiter implements ToolExecutionEligibilityPredicate {
 
     private static final Logger log = LoggerFactory.getLogger(ToolCallLimiter.class);
 
-    public static final int MAX_TOOL_ITERATIONS = 6;
+    /**
+     * Каждая итерация пересылает в GigaChat весь контекст заново (промпт + факты +
+     * история + предыдущие tool-результаты), поэтому лимит держим минимальным:
+     * трёх итераций хватает на цепочку «список аккаунтов → список чатов → сообщения».
+     */
+    public static final int MAX_TOOL_ITERATIONS = 3;
 
     private final ThreadLocal<Integer> iterations = ThreadLocal.withInitial(() -> 0);
 

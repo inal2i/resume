@@ -10,7 +10,11 @@ import dev.inal.resume.tools.MailboxTool;
 import dev.inal.resume.tools.MaxTool;
 import dev.inal.resume.tools.TelegramTool;
 import dev.inal.resume.tools.WebSearchTool;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -19,6 +23,15 @@ import java.util.stream.Collectors;
 
 @Component
 public class ResumeAgent {
+
+    private static final Logger log = LoggerFactory.getLogger(ResumeAgent.class);
+
+    /**
+     * Сколько последних сообщений диалога отправлять в GigaChat. Каждое обращение
+     * оплачивается целиком (системный промпт + факты + история), поэтому без окна
+     * стоимость длинного диалога растёт квадратично.
+     */
+    private static final int MAX_HISTORY_MESSAGES = 10;
 
     private static final String FACTS = """
             Туаев Инал Багратович
@@ -296,7 +309,10 @@ public class ResumeAgent {
     }
 
     public Map<String, Object> respond(List<ChatRequest.Message> messages, boolean owner) {
-        String transcript = messages.stream()
+        List<ChatRequest.Message> window = messages.size() > MAX_HISTORY_MESSAGES
+                ? messages.subList(messages.size() - MAX_HISTORY_MESSAGES, messages.size())
+                : messages;
+        String transcript = window.stream()
                 .map(m -> ("user".equals(m.role()) ? "Посетитель: " : "Секретарь: ") + m.text())
                 .collect(Collectors.joining("\n"));
 
@@ -312,7 +328,11 @@ public class ResumeAgent {
         boolean toolLimitHit;
         List<Map<String, String>> sources;
         try {
-            raw = chatClient.prompt().user(prompt).tools(tools).call().content();
+            ChatResponse response = chatClient.prompt().user(prompt).tools(tools).call().chatResponse();
+            raw = response != null && response.getResult() != null
+                    ? response.getResult().getOutput().getText()
+                    : null;
+            logUsage(response, owner, window.size());
             toolLimitHit = toolCallLimiter.limitExceeded();
             sources = webSearchTool.collectedSources();
         } finally {
@@ -344,5 +364,19 @@ public class ResumeAgent {
         return sources.isEmpty()
                 ? Map.of("reply", cleanReply, "actions", List.of())
                 : Map.of("reply", cleanReply, "actions", List.of(), "sources", sources);
+    }
+
+    /**
+     * Логирует расход токенов по данным метаданных ответа. При internal tool execution
+     * usage может относиться только к финальному обращению цикла — промежуточные
+     * итерации видны в логе по записям tool-вызовов.
+     */
+    private void logUsage(ChatResponse response, boolean owner, int historySize) {
+        if (response == null || response.getMetadata() == null) return;
+        Usage usage = response.getMetadata().getUsage();
+        if (usage == null) return;
+        log.info("GigaChat usage: prompt={} completion={} total={} tokens (owner={}, history={} msg)",
+                usage.getPromptTokens(), usage.getCompletionTokens(), usage.getTotalTokens(),
+                owner, historySize);
     }
 }

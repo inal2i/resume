@@ -57,9 +57,15 @@ if pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1; then
     fi
 fi
 
+# Ротация: не затираем историю логов при деплое, при превышении 100 МБ
+# сдвигаем текущий лог в app.log.1 (хранится одна предыдущая копия)
+if [ -f "$DEPLOY_DIR/app.log" ] && [ "$(stat -c%s "$DEPLOY_DIR/app.log")" -gt 104857600 ]; then
+    mv "$DEPLOY_DIR/app.log" "$DEPLOY_DIR/app.log.1"
+fi
+
 nohup java -jar "$DEPLOY_DIR/$JAR_NAME" \
     --server.port="$APP_PORT" \
-    > "$DEPLOY_DIR/app.log" 2>&1 < /dev/null &
+    >> "$DEPLOY_DIR/app.log" 2>&1 < /dev/null &
 echo "$!" > "$DEPLOY_DIR/app.pid"
 echo "✓ Готово. PID: $(cat $DEPLOY_DIR/app.pid)"
 ENDSSH
