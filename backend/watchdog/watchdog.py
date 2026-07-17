@@ -15,7 +15,10 @@ import urllib.error
 from datetime import datetime
 from email.mime.text import MIMEText
 
-URL = os.environ.get("WATCHDOG_URL", "https://inal.tuaev.ru/")
+SITES = [
+    {"name": "inal.tuaev.ru", "url": os.environ.get("WATCHDOG_URL", "https://inal.tuaev.ru/")},
+    {"name": "zpshka.ru", "url": os.environ.get("WATCHDOG_URL2", "https://zpshka.ru/")},
+]
 CHECK_INTERVAL_SECONDS = int(os.environ.get("WATCHDOG_CHECK_INTERVAL", "300"))
 STARTUP_DELAY_SECONDS = int(os.environ.get("WATCHDOG_STARTUP_DELAY", "300"))
 REQUEST_TIMEOUT_SECONDS = 10
@@ -30,14 +33,15 @@ SMTP_USERNAME = os.environ.get("MAIL_USERNAME")
 SMTP_PASSWORD = os.environ.get("MAIL_PASSWORD")
 
 
-def log(message):
+def log(message, prefix=None):
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    print(f"[{timestamp}] {message}", flush=True)
+    tag = f"[{prefix}] " if prefix else ""
+    print(f"[{timestamp}] {tag}{message}", flush=True)
 
 
-def check_site():
+def check_site(url):
     try:
-        req = urllib.request.Request(URL, headers={"User-Agent": "resume-watchdog"})
+        req = urllib.request.Request(url, headers={"User-Agent": "resume-watchdog"})
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
             if resp.status == 200:
                 return True, None
@@ -67,44 +71,47 @@ def send_email(subject, body):
 
 
 def main():
-    log(f"Watchdog запущен, проверяю {URL} каждые {CHECK_INTERVAL_SECONDS} с")
+    for site in SITES:
+        log(f"Проверяю {site['url']} каждые {CHECK_INTERVAL_SECONDS} с", prefix=site["name"])
+        site["consecutive_failures"] = 0
+        site["down_alert_sent"] = False
+        site["last_alert_time"] = 0.0
+
     if STARTUP_DELAY_SECONDS > 0:
         log(f"Жду {STARTUP_DELAY_SECONDS} с перед первой проверкой (даю приложению время подняться)")
         time.sleep(STARTUP_DELAY_SECONDS)
 
-    consecutive_failures = 0
-    down_alert_sent = False
-    last_alert_time = 0.0
-
     while True:
-        ok, error = check_site()
-        now = time.time()
+        for site in SITES:
+            name, url = site["name"], site["url"]
+            ok, error = check_site(url)
+            now = time.time()
 
-        if ok:
-            if consecutive_failures >= FAILURES_BEFORE_ALERT and down_alert_sent:
-                log("Сайт снова доступен, отправляю письмо о восстановлении")
-                send_email(
-                    "✅ Сайт inal.tuaev.ru восстановлен",
-                    f"Сайт {URL} снова отвечает HTTP 200.\nВремя: {datetime.now()}",
-                )
-            else:
-                log("OK")
-            consecutive_failures = 0
-            down_alert_sent = False
-        else:
-            consecutive_failures += 1
-            log(f"Сбой проверки ({consecutive_failures}/{FAILURES_BEFORE_ALERT}): {error}")
-
-            if consecutive_failures >= FAILURES_BEFORE_ALERT:
-                if not down_alert_sent or (now - last_alert_time) >= ALERT_COOLDOWN_SECONDS:
+            if ok:
+                if site["consecutive_failures"] >= FAILURES_BEFORE_ALERT and site["down_alert_sent"]:
+                    log("Сайт снова доступен, отправляю письмо о восстановлении", prefix=name)
                     send_email(
-                        "⚠ Сайт inal.tuaev.ru недоступен",
-                        f"Сайт {URL} не отвечает.\nОшибка: {error}\n"
-                        f"Подряд неудачных проверок: {consecutive_failures}\n"
-                        f"Время: {datetime.now()}",
+                        f"✅ Сайт {name} восстановлен",
+                        f"Сайт {url} снова отвечает HTTP 200.\nВремя: {datetime.now()}",
                     )
-                    down_alert_sent = True
-                    last_alert_time = now
+                else:
+                    log("OK", prefix=name)
+                site["consecutive_failures"] = 0
+                site["down_alert_sent"] = False
+            else:
+                site["consecutive_failures"] += 1
+                log(f"Сбой проверки ({site['consecutive_failures']}/{FAILURES_BEFORE_ALERT}): {error}", prefix=name)
+
+                if site["consecutive_failures"] >= FAILURES_BEFORE_ALERT:
+                    if not site["down_alert_sent"] or (now - site["last_alert_time"]) >= ALERT_COOLDOWN_SECONDS:
+                        send_email(
+                            f"⚠ Сайт {name} недоступен",
+                            f"Сайт {url} не отвечает.\nОшибка: {error}\n"
+                            f"Подряд неудачных проверок: {site['consecutive_failures']}\n"
+                            f"Время: {datetime.now()}",
+                        )
+                        site["down_alert_sent"] = True
+                        site["last_alert_time"] = now
 
         time.sleep(CHECK_INTERVAL_SECONDS)
 
