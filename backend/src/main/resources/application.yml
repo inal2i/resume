@@ -36,7 +36,7 @@ app:
     password: ${CHAT_AUTH_PASSWORD:}
   base-url: ${APP_BASE_URL:https://inal.tuaev.ru}
   media-path: /home/historeel/resume/media/
-  cancel-secret: ${CANCEL_SECRET:${MAIL_PASSWORD:}}
+  cancel-secret: ${CANCEL_SECRET:}
   mailboxes:
     list:
       - address: inal4353@mail.ru
