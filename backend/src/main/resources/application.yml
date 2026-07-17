@@ -15,7 +15,7 @@ spring:
       client-secret: ${GIGACHAT_CLIENT_SECRET}
       chat:
         options:
-          model: GigaChat-Max
+          model: GigaChat-Pro
           temperature: 0.2
 
   mail:
