@@ -22,6 +22,22 @@
         <div v-if="msg.role === 'user'" class="msg-user">{{ msg.text }}</div>
         <template v-else>
           <div class="msg-assistant">{{ msg.text }}</div>
+          <details v-if="msg.sources?.length" class="msg-sources">
+            <summary class="sources-summary">🌐 Источники ({{ msg.sources.length }})</summary>
+            <div class="sources-list">
+              <a
+                v-for="(src, k) in msg.sources"
+                :key="k"
+                :href="src.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="source-link"
+              >
+                <span class="source-title">{{ src.title || src.url }}</span>
+                <span class="source-host">{{ sourceHost(src.url) }}</span>
+              </a>
+            </div>
+          </details>
           <template v-if="msg.modules?.length">
             <div v-for="(m, j) in msg.modules" :key="j" class="inline-module">
               <!-- spawn: показываем содержимое прямо в чате -->
@@ -136,6 +152,14 @@ const MODULE_LABELS = {
 }
 function moduleLabel(kind) {
   return MODULE_LABELS[kind] || kind.toUpperCase()
+}
+
+function sourceHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
 }
 
 function closeChat() {
@@ -262,6 +286,66 @@ function openCalendar() {
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--ink);
+}
+.msg-sources {
+  align-self: flex-start;
+  max-width: 92%;
+  width: 92%;
+  margin-top: -4px;
+  background: var(--chip);
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sources-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 8px 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  color: var(--ink-dim);
+  user-select: none;
+  transition: color .2s;
+}
+.sources-summary::-webkit-details-marker { display: none; }
+.sources-summary::after {
+  content: '▾';
+  float: right;
+  color: var(--accent);
+  transition: transform .2s;
+}
+.msg-sources[open] .sources-summary::after { transform: rotate(180deg); }
+.sources-summary:hover { color: var(--ink); }
+.sources-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--panel-line);
+}
+.source-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  text-decoration: none;
+  transition: background .2s;
+}
+.source-link + .source-link { border-top: 1px solid var(--panel-line); }
+.source-link:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.source-title {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.source-host {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--accent);
+  letter-spacing: .04em;
 }
 .msg-loading {
   align-self: flex-start;

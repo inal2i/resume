@@ -336,7 +336,8 @@ async function send(text) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     const reply = data?.reply || '…'
-    state.messages = [...state.messages, { role: 'assistant', text: reply, modules: [] }]
+    const sources = Array.isArray(data?.sources) ? data.sources : []
+    state.messages = [...state.messages, { role: 'assistant', text: reply, modules: [], sources }]
     state.loading = false
     if (Array.isArray(data?.actions)) {
       const captured = applyActionsAndCapture(data.actions)

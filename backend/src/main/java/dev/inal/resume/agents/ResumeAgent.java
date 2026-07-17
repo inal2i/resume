@@ -303,18 +303,31 @@ public class ResumeAgent {
                 : new Object[]{emailTool, webSearchTool};
 
         String prompt = systemPrompt + "\n\nФАКТЫ:\n" + FACTS + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
-        String raw = chatClient.prompt().user(prompt).tools(tools).call().content();
+        webSearchTool.resetSources();
+        String raw;
+        List<Map<String, String>> sources;
+        try {
+            raw = chatClient.prompt().user(prompt).tools(tools).call().content();
+            sources = webSearchTool.collectedSources();
+        } finally {
+            webSearchTool.resetSources();
+        }
 
         try {
             int a = raw.indexOf('{');
             int b = raw.lastIndexOf('}');
             if (a >= 0 && b > a) {
                 Map<String, Object> parsed = objectMapper.readValue(raw.substring(a, b + 1), new TypeReference<>() {});
-                if (parsed.containsKey("reply")) return parsed;
+                if (parsed.containsKey("reply")) {
+                    if (!sources.isEmpty()) parsed.put("sources", sources);
+                    return parsed;
+                }
             }
         } catch (Exception ignored) {}
 
         String cleanReply = raw.replaceAll("```[a-z]*", "").replace("```", "").trim();
-        return Map.of("reply", cleanReply, "actions", List.of());
+        return sources.isEmpty()
+                ? Map.of("reply", cleanReply, "actions", List.of())
+                : Map.of("reply", cleanReply, "actions", List.of(), "sources", sources);
     }
 }
