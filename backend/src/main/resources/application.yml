@@ -68,3 +68,8 @@ app:
         description: рабочий аккаунт для автоматизаций
         api-id: ${TELEGRAM_API_ID_WORK:}
         api-hash: ${TELEGRAM_API_HASH_WORK:}
+  max:
+    accounts:
+      - phone: "+79188207802"
+        description: личный основной аккаунт MAX
+        token: ${MAX_TOKEN_PERSONAL:}

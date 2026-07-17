@@ -1,0 +1,77 @@
+package dev.inal.resume.tools;
+
+import dev.inal.resume.service.MaxService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+
+@Component
+public class MaxTool {
+
+    private static final Logger log = LoggerFactory.getLogger(MaxTool.class);
+
+    private static final int MAX_ITEMS = 15;
+
+    private final MaxService maxService;
+
+    public MaxTool(MaxService maxService) {
+        this.maxService = maxService;
+    }
+
+    @Tool(description = """
+            Возвращает список аккаунтов мессенджера MAX Инала: телефон и краткое описание назначения. \
+            Вызывай, чтобы понять, какой аккаунт имеет в виду Инал, прежде чем читать чаты.
+            """)
+    public List<MaxService.AccountInfo> listMaxAccounts() {
+        List<MaxService.AccountInfo> accounts = maxService.listAccounts();
+        log.info("MAX accounts tool call: {} account(s)", accounts.size());
+        return accounts;
+    }
+
+    @Tool(description = """
+            Возвращает последние диалоги (чаты) аккаунта MAX Инала, от свежих к старым: \
+            название чата, число непрочитанных, последнее сообщение с отправителем и датой (МСК). \
+            Если Инал не уточнил аккаунт, спроси или используй listMaxAccounts.
+            """)
+    public Object getMaxChats(
+            @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
+            @ToolParam(description = "true — только чаты с непрочитанными сообщениями") boolean unreadOnly,
+            @ToolParam(description = "сколько чатов вернуть, от 1 до 15") int limit) {
+        try {
+            int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
+            List<MaxService.ChatPreview> chats = maxService.getChats(phone, unreadOnly, capped);
+            log.info("MAX chats tool call: phone='{}' unreadOnly={} -> {} chat(s)",
+                    phone, unreadOnly, chats.size());
+            return chats;
+        } catch (Exception e) {
+            log.error("Failed to fetch MAX chats for '{}': {}", phone, e.getMessage(), e);
+            return Map.of("error", "Не удалось получить чаты MAX: " + e.getMessage());
+        }
+    }
+
+    @Tool(description = """
+            Возвращает последние сообщения из конкретного чата аккаунта MAX Инала \
+            (от новых к старым): отправитель, текст, дата (МСК), признаки непрочитанного \
+            и исходящего сообщения.
+            """)
+    public Object getMaxMessages(
+            @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
+            @ToolParam(description = "название чата или имя собеседника, как в списке чатов") String chat,
+            @ToolParam(description = "сколько сообщений вернуть, от 1 до 15") int limit) {
+        try {
+            int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
+            List<MaxService.MessagePreview> messages = maxService.getMessages(phone, chat, capped);
+            log.info("MAX messages tool call: phone='{}' chat='{}' -> {} message(s)",
+                    phone, chat, messages.size());
+            return messages;
+        } catch (Exception e) {
+            log.error("Failed to fetch MAX messages for '{}' chat '{}': {}", phone, chat, e.getMessage(), e);
+            return Map.of("error", "Не удалось получить сообщения MAX: " + e.getMessage());
+        }
+    }
+}

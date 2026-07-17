@@ -6,6 +6,7 @@ import dev.inal.resume.api.ChatRequest;
 import dev.inal.resume.tools.CalendarEventsTool;
 import dev.inal.resume.tools.EmailTool;
 import dev.inal.resume.tools.MailboxTool;
+import dev.inal.resume.tools.MaxTool;
 import dev.inal.resume.tools.TelegramTool;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Component;
@@ -260,7 +261,10 @@ public class ResumeAgent {
             - спрашивает про свой Telegram (чаты, сообщения, непрочитанное) → определи аккаунт \
             (listTelegramAccounts, если неясно), затем вызови getTelegramChats или getTelegramMessages \
             и кратко перескажи; если инструмент ответил, что нужен код подтверждения или пароль 2FA — \
-            попроси его у Инала и передай через submitTelegramAuth""";
+            попроси его у Инала и передай через submitTelegramAuth
+            - спрашивает про свой мессенджер MAX (чаты, сообщения, непрочитанное) → определи аккаунт \
+            (listMaxAccounts, если неясно), затем вызови getMaxChats или getMaxMessages \
+            и кратко перескажи; если аккаунт не назван и по контексту не понятен — уточни""";
 
     private final ChatClient chatClient;
     private final ObjectMapper objectMapper;
@@ -268,16 +272,18 @@ public class ResumeAgent {
     private final CalendarEventsTool calendarEventsTool;
     private final MailboxTool mailboxTool;
     private final TelegramTool telegramTool;
+    private final MaxTool maxTool;
 
     public ResumeAgent(ChatClient.Builder chatClientBuilder, ObjectMapper objectMapper,
                        EmailTool emailTool, CalendarEventsTool calendarEventsTool,
-                       MailboxTool mailboxTool, TelegramTool telegramTool) {
+                       MailboxTool mailboxTool, TelegramTool telegramTool, MaxTool maxTool) {
         this.chatClient = chatClientBuilder.build();
         this.objectMapper = objectMapper;
         this.emailTool = emailTool;
         this.calendarEventsTool = calendarEventsTool;
         this.mailboxTool = mailboxTool;
         this.telegramTool = telegramTool;
+        this.maxTool = maxTool;
     }
 
     public Map<String, Object> respond(List<ChatRequest.Message> messages, boolean owner) {
@@ -287,7 +293,7 @@ public class ResumeAgent {
 
         String systemPrompt = owner ? SYSTEM_PROMPT + OWNER_RULES : SYSTEM_PROMPT;
         Object[] tools = owner
-                ? new Object[]{emailTool, calendarEventsTool, mailboxTool, telegramTool}
+                ? new Object[]{emailTool, calendarEventsTool, mailboxTool, telegramTool, maxTool}
                 : new Object[]{emailTool};
 
         String prompt = systemPrompt + "\n\nФАКТЫ:\n" + FACTS + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
