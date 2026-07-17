@@ -46,7 +46,7 @@ Browser → Vite proxy (/api → :8080) → Spring Boot
 В production фронтенд собирается в `backend/src/main/resources/static/` и раздаётся вместе с JAR.
 
 ### Backend (`backend/src/main/java/dev/inal/resume/`)
-- **`agents/ResumeAgent`** — отправляет весь transcript диалога в GigaChat, ожидает JSON `{"reply":"…","actions":[…]}`. Парсит JSON вручную (ищет первые `{` / `}`).
+- **`agents/ResumeAgent`** — оркестратор мультиагентной системы: `RouterAgent` (GigaChat Lite) классифицирует запрос в категорию (`QuestionCategory`), затем специализированный `AgentNode` из `agents/nodes/` (Resume / Page / Contact / WebSearch / Smalltalk / Owner) обрабатывает его своим узким промптом и своим набором инструментов. Ожидает JSON `{"reply":"…","actions":[…]}`, парсит вручную (ищет первые `{` / `}`). Общие фрагменты промптов — в `agents/Prompts`.
 - **`service/ThemeService`** — генерирует AI-палитру цветов через GigaChat.
 - **`service/CalendarService`** — Google Calendar FreeBusy API (сервисный аккаунт из `resources/google-calendar-sa.json`), бронирование слотов, отправка email-подтверждения через Gmail SMTP.
 - **`api/ChatController`** — `POST /api/chat`, `POST /api/theme`.

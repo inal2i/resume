@@ -4,6 +4,7 @@ import dev.inal.resume.service.CalendarService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -24,12 +25,14 @@ public class CalendarEventsTool {
     }
 
     @Tool(description = """
-            До 5 ближайших событий календаря Инала на 2 дня вперёд, включая текущее \
+            До 5 ближайших событий календаря Инала на несколько дней вперёд, включая текущее \
             (inProgress=true): название, начало и конец (МСК).
             """)
-    public Object getUpcomingEvents() {
+    public Object getUpcomingEvents(
+            @ToolParam(description = "на сколько дней вперёд смотреть, обычно 2") int daysAhead) {
         try {
-            List<CalendarService.UpcomingEvent> events = calendarService.getUpcomingEvents(MAX_EVENTS, DAYS_AHEAD);
+            int capped = daysAhead > 0 ? daysAhead : DAYS_AHEAD;
+            List<CalendarService.UpcomingEvent> events = calendarService.getUpcomingEvents(MAX_EVENTS, capped);
             log.info("Upcoming events tool call: {} event(s) returned", events.size());
             return events;
         } catch (Exception e) {

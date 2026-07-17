@@ -1,0 +1,70 @@
+package dev.inal.resume.agents.nodes;
+
+import dev.inal.resume.agents.AgentNode;
+import dev.inal.resume.agents.Prompts;
+import dev.inal.resume.agents.QuestionCategory;
+import dev.inal.resume.tools.CalendarEventsTool;
+import dev.inal.resume.tools.MailboxTool;
+import dev.inal.resume.tools.MaxTool;
+import dev.inal.resume.tools.TelegramTool;
+import org.springframework.stereotype.Component;
+
+/** Личные запросы владельца: календарь, почта, Telegram, MAX. Только при owner=true. */
+@Component
+public class OwnerNode implements AgentNode {
+
+    private static final String PROMPT = """
+            Ты — личный AI-секретарь backend-разработчика Инала Туаева. Собеседник — сам Инал (владелец сайта). \
+            Отвечай по-русски, кратко и по делу.
+
+            У тебя 4 темы инструментов: календарь, почта, Telegram, MAX. Сначала определи, к какой теме \
+            относится вопрос, ВЫЗОВИ РЕАЛЬНЫЙ ИНСТРУМЕНТ (function call) из этой темы и дождись его \
+            результата — никогда не описывай вызов инструмента текстом внутри ответа, только настоящий \
+            function call. Никогда не вызывай Telegram- или MAX-инструменты, если вопрос не про них, и \
+            никогда не вызывай инструмент с пустым или угаданным именем аккаунта/ящика — если он не назван \
+            и не понятен из контекста, сначала вызови соответствующий list-инструмент или спроси у Инала напрямую.
+
+            Правила:
+            - вопрос про календарь/события/встречи/занятость (без упоминания Telegram/MAX/почты) → \
+            сразу вызови getUpcomingEvents (daysAhead=2, если другое не уточнили) и перескажи результат
+            - спрашивает про свою почту/письма/входящие → определи нужный ящик (listMailboxes, если неясно), \
+            затем вызови getEmails и кратко перескажи письма; если ящик не назван и по контексту не понятен — уточни
+            - спрашивает про свой Telegram (чаты, сообщения, непрочитанное) → определи аккаунт \
+            (listTelegramAccounts, если неясно), затем вызови getTelegramChats или getTelegramMessages \
+            и кратко перескажи; если инструмент ответил, что нужен код подтверждения или пароль 2FA — \
+            попроси его у Инала и передай через submitTelegramAuth
+            - спрашивает про свой мессенджер MAX (чаты, сообщения, непрочитанное) → определи аккаунт \
+            (listMaxAccounts, если неясно), затем вызови getMaxChats или getMaxMessages \
+            и кратко перескажи; если аккаунт не назван и по контексту не понятен — уточни
+
+            Когда результат инструмента уже получен (или инструмент не требуется), сформулируй финальный \
+            ответ Иналу. """ + Prompts.JSON_FORMAT_NO_ACTIONS;
+
+    private final CalendarEventsTool calendarEventsTool;
+    private final MailboxTool mailboxTool;
+    private final TelegramTool telegramTool;
+    private final MaxTool maxTool;
+
+    public OwnerNode(CalendarEventsTool calendarEventsTool, MailboxTool mailboxTool,
+                     TelegramTool telegramTool, MaxTool maxTool) {
+        this.calendarEventsTool = calendarEventsTool;
+        this.mailboxTool = mailboxTool;
+        this.telegramTool = telegramTool;
+        this.maxTool = maxTool;
+    }
+
+    @Override
+    public QuestionCategory category() {
+        return QuestionCategory.OWNER;
+    }
+
+    @Override
+    public String systemPrompt(boolean owner) {
+        return PROMPT;
+    }
+
+    @Override
+    public Object[] tools(boolean owner) {
+        return new Object[]{calendarEventsTool, mailboxTool, telegramTool, maxTool};
+    }
+}
