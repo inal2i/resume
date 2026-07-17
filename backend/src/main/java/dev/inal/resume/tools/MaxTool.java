@@ -24,8 +24,8 @@ public class MaxTool {
     }
 
     @Tool(description = """
-            Возвращает список аккаунтов мессенджера MAX Инала: телефон и краткое описание назначения. \
-            Вызывай, чтобы понять, какой аккаунт имеет в виду Инал, прежде чем читать чаты.
+            Список аккаунтов мессенджера MAX Инала: телефон и назначение. Вызывай перед \
+            чтением чатов, если непонятно, какой аккаунт имеется в виду.
             """)
     public List<MaxService.AccountInfo> listMaxAccounts() {
         List<MaxService.AccountInfo> accounts = maxService.listAccounts();
@@ -34,14 +34,14 @@ public class MaxTool {
     }
 
     @Tool(description = """
-            Возвращает последние диалоги (чаты) аккаунта MAX Инала, от свежих к старым: \
-            название чата, число непрочитанных, последнее сообщение с отправителем и датой (МСК). \
-            Если Инал не уточнил аккаунт, спроси или используй listMaxAccounts.
+            Последние чаты аккаунта MAX Инала, от свежих к старым: название, число непрочитанных, \
+            последнее сообщение с отправителем и датой (МСК). Аккаунт не ясен — спроси \
+            или вызови listMaxAccounts.
             """)
     public Object getMaxChats(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
-            @ToolParam(description = "true — только чаты с непрочитанными сообщениями") boolean unreadOnly,
-            @ToolParam(description = "сколько чатов вернуть, от 1 до 15") int limit) {
+            @ToolParam(description = "true — только чаты с непрочитанными") boolean unreadOnly,
+            @ToolParam(description = "число чатов, 1–15") int limit) {
         try {
             int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
             List<MaxService.ChatPreview> chats = maxService.getChats(phone, unreadOnly, capped);
@@ -55,14 +55,13 @@ public class MaxTool {
     }
 
     @Tool(description = """
-            Возвращает последние сообщения из конкретного чата аккаунта MAX Инала \
-            (от новых к старым): отправитель, текст, дата (МСК), признаки непрочитанного \
-            и исходящего сообщения.
+            Последние сообщения чата аккаунта MAX Инала, от новых к старым: отправитель, \
+            текст, дата (МСК), признаки непрочитанного и исходящего.
             """)
     public Object getMaxMessages(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
             @ToolParam(description = "название чата или имя собеседника, как в списке чатов") String chat,
-            @ToolParam(description = "сколько сообщений вернуть, от 1 до 15") int limit) {
+            @ToolParam(description = "число сообщений, 1–15") int limit) {
         try {
             int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
             List<MaxService.MessagePreview> messages = maxService.getMessages(phone, chat, capped);

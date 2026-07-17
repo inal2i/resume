@@ -24,8 +24,8 @@ public class MailboxTool {
     }
 
     @Tool(description = """
-            Возвращает список email-ящиков Инала: адрес и краткое описание назначения. \
-            Вызывай, чтобы понять, какой ящик имеет в виду Инал, прежде чем читать письма.
+            Список email-ящиков Инала: адрес и назначение. Вызывай перед чтением писем, \
+            если непонятно, какой ящик имеется в виду.
             """)
     public List<MailboxService.MailboxInfo> listMailboxes() {
         List<MailboxService.MailboxInfo> mailboxes = mailboxService.listMailboxes();
@@ -34,14 +34,13 @@ public class MailboxTool {
     }
 
     @Tool(description = """
-            Возвращает письма из указанного email-ящика Инала (входящие, от новых к старым). \
-            Для каждого письма: отправитель, тема, дата (МСК), признак непрочитанности \
-            и фрагмент текста. Если Инал не уточнил ящик, спроси или используй listMailboxes.
+            Входящие письма из ящика Инала, от новых к старым: отправитель, тема, дата (МСК), \
+            непрочитанность, фрагмент текста. Ящик не ясен — спроси или вызови listMailboxes.
             """)
     public Object getEmails(
             @ToolParam(description = "адрес ящика, например inal4353@mail.ru") String mailbox,
-            @ToolParam(description = "true — только непрочитанные письма, false — все подряд") boolean unreadOnly,
-            @ToolParam(description = "сколько писем вернуть, от 1 до 10") int limit) {
+            @ToolParam(description = "true — только непрочитанные") boolean unreadOnly,
+            @ToolParam(description = "число писем, 1–10") int limit) {
         try {
             int capped = Math.max(1, Math.min(limit, MAX_EMAILS));
             List<MailboxService.EmailPreview> emails = mailboxService.getEmails(mailbox, unreadOnly, capped);

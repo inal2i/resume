@@ -24,10 +24,10 @@ public class TelegramTool {
     }
 
     @Tool(description = """
-            Возвращает список Telegram-аккаунтов Инала: телефон, описание и статус авторизации \
-            (READY — готов, WAIT_CODE — ждёт код подтверждения, WAIT_PASSWORD — ждёт пароль 2FA, \
-            NOT_CONNECTED — подключится при первом обращении). \
-            Вызывай, чтобы понять, какой аккаунт имеет в виду Инал, прежде чем читать чаты.
+            Список Telegram-аккаунтов Инала: телефон, назначение и статус авторизации \
+            (READY — готов, WAIT_CODE — ждёт код, WAIT_PASSWORD — ждёт пароль 2FA, \
+            NOT_CONNECTED — подключится при первом обращении). Вызывай перед чтением чатов, \
+            если непонятно, какой аккаунт имеется в виду.
             """)
     public List<TelegramService.AccountInfo> listTelegramAccounts() {
         List<TelegramService.AccountInfo> accounts = telegramService.listAccounts();
@@ -36,14 +36,14 @@ public class TelegramTool {
     }
 
     @Tool(description = """
-            Возвращает последние диалоги (чаты) Telegram-аккаунта Инала, от свежих к старым: \
-            название чата, число непрочитанных, последнее сообщение с отправителем и датой (МСК). \
-            Если Инал не уточнил аккаунт, спроси или используй listTelegramAccounts.
+            Последние чаты Telegram-аккаунта Инала, от свежих к старым: название, число \
+            непрочитанных, последнее сообщение с отправителем и датой (МСК). Аккаунт не ясен — \
+            спроси или вызови listTelegramAccounts.
             """)
     public Object getTelegramChats(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
-            @ToolParam(description = "true — только чаты с непрочитанными сообщениями") boolean unreadOnly,
-            @ToolParam(description = "сколько чатов вернуть, от 1 до 15") int limit) {
+            @ToolParam(description = "true — только чаты с непрочитанными") boolean unreadOnly,
+            @ToolParam(description = "число чатов, 1–15") int limit) {
         try {
             int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
             List<TelegramService.ChatPreview> chats = telegramService.getChats(phone, unreadOnly, capped);
@@ -57,14 +57,13 @@ public class TelegramTool {
     }
 
     @Tool(description = """
-            Возвращает последние сообщения из конкретного чата Telegram-аккаунта Инала \
-            (от новых к старым): отправитель, текст, дата (МСК), признаки непрочитанного \
-            и исходящего сообщения.
+            Последние сообщения чата Telegram-аккаунта Инала, от новых к старым: отправитель, \
+            текст, дата (МСК), признаки непрочитанного и исходящего.
             """)
     public Object getTelegramMessages(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
             @ToolParam(description = "название чата или имя собеседника, как в списке чатов") String chat,
-            @ToolParam(description = "сколько сообщений вернуть, от 1 до 15") int limit) {
+            @ToolParam(description = "число сообщений, 1–15") int limit) {
         try {
             int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
             List<TelegramService.MessagePreview> messages = telegramService.getMessages(phone, chat, capped);
@@ -78,9 +77,8 @@ public class TelegramTool {
     }
 
     @Tool(description = """
-            Передаёт код подтверждения из Telegram или пароль двухфакторной аутентификации \
-            для входа в аккаунт. Вызывай только когда аккаунт в статусе WAIT_CODE или \
-            WAIT_PASSWORD и Инал прислал код/пароль в чате.
+            Передать код подтверждения Telegram или пароль 2FA для входа в аккаунт. \
+            Только при статусе WAIT_CODE/WAIT_PASSWORD, когда Инал прислал код/пароль.
             """)
     public String submitTelegramAuth(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,

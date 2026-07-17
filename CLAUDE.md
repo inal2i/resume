@@ -30,6 +30,13 @@ cd backend && ./gradlew bootJar
 ./deploy.sh                    # SSH-деплой на historeel@historeel.ru:8081
 ```
 
+## Production
+
+- Хост: **inal.tuaev.ru**
+- Проверить логи: `ssh historeel@historeel.ru "tail -n 100 ~/resume/app.log"`
+- Задеплоить: `./deploy.sh`
+- Коммиты и деплои делать только по явной просьбе пользователя.
+
 ## Architecture
 
 ### Request flow
