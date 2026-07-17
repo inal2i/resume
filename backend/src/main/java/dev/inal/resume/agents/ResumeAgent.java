@@ -42,9 +42,9 @@ public class ResumeAgent {
             Все места работы ниже выполнялись удалённо, независимо от города компании.
             Женат, двое детей. Языки: русский — родной, английский — B2.
 
-            ОПЫТ — 9 лет 10 месяцев:
+            ОПЫТ — с 2016:
 
-            08.2025—н.в. (11 мес) — Магнит OMNI (Иннополис, omni.magnit.ru), старший разработчик.
+            08.2025—н.в. — Магнит OMNI (Иннополис, omni.magnit.ru), старший разработчик.
             Маркетплейс «Магнит Маркет»: backend-сервисы критического пути пользователя \
             (главная, карточка товара, корзина, чекаут, платежи).
             - Новый функционал; оптимизация: параллельная обработка запросов, SQL, кэширование.
@@ -196,7 +196,8 @@ public class ResumeAgent {
                 ? new Object[]{emailTool, calendarEventsTool, mailboxTool, telegramTool, maxTool, webSearchTool}
                 : new Object[]{emailTool, webSearchTool};
 
-        String prompt = systemPrompt + "\n\nФАКТЫ:\n" + FACTS + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
+        String facts = owner ? "" : "\n\nФАКТЫ:\n" + FACTS;
+        String prompt = systemPrompt + facts + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
         webSearchTool.resetSources();
         toolCallLimiter.reset();
         String raw;
