@@ -56,6 +56,14 @@ public class ResumeAgent {
     private static final java.util.regex.Pattern ACTION_PATTERN = java.util.regex.Pattern.compile(
             "\\{[^{}]*[\"']type[\"'][^{}]*\\}");
 
+    /**
+     * GigaChat иногда вместо настоящего function call (через tool-calling API) пишет
+     * псевдо-вызов текстом прямо в ответе — {"function_call":{"name":...,"args":{...}}}.
+     * Такой ответ не содержит "reply" и не парсится как обычный JSON-контракт узла.
+     */
+    private static final java.util.regex.Pattern LEAKED_FUNCTION_CALL_PATTERN = java.util.regex.Pattern.compile(
+            "^\\s*\\{\\s*[\"']function_call[\"']", java.util.regex.Pattern.DOTALL);
+
     private final ChatClient chatClient;
     private final RouterAgent routerAgent;
     private final Map<QuestionCategory, AgentNode> nodes;
@@ -93,25 +101,19 @@ public class ResumeAgent {
 
         String prompt = node.systemPrompt(owner) + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
         Object[] tools = node.tools(owner);
-        webSearchTool.resetSources();
-        toolCallLimiter.reset();
-        String raw;
-        boolean toolLimitHit;
-        List<Map<String, String>> sources;
-        log.info("Node {} request: {}", node.getClass().getSimpleName(), transcript);
-        long start = System.currentTimeMillis();
-        try {
-            ChatResponse response = chatClient.prompt().user(prompt).tools(tools).call().chatResponse();
-            raw = response != null && response.getResult() != null
-                    ? response.getResult().getOutput().getText()
-                    : null;
-            logUsage(response, category, owner, window.size(), System.currentTimeMillis() - start);
-            toolLimitHit = toolCallLimiter.limitExceeded();
-            sources = webSearchTool.collectedSources();
-        } finally {
-            webSearchTool.resetSources();
-            toolCallLimiter.reset();
+
+        CallResult result = callModel(node, prompt, tools, transcript, category, owner, window.size());
+        if (isLeakedFunctionCall(result.raw())) {
+            log.warn("Node {} leaked function_call as plain text instead of a real tool call, retrying once: {}",
+                    node.getClass().getSimpleName(), result.raw());
+            String retryPrompt = prompt + "\n\nВ прошлый раз ты написал вызов функции текстом вместо того, чтобы "
+                    + "по-настоящему вызвать инструмент (tool call) — так нельзя. Сейчас вызови нужный инструмент "
+                    + "по-настоящему и не пиши в ответе JSON с полем function_call.";
+            result = callModel(node, retryPrompt, tools, transcript, category, owner, window.size());
         }
+        String raw = result.raw();
+        boolean toolLimitHit = result.toolLimitHit();
+        List<Map<String, String>> sources = result.sources();
         log.info("Node {} response: {}", node.getClass().getSimpleName(), raw);
 
         if (raw == null || raw.isBlank()) {
@@ -129,10 +131,42 @@ public class ResumeAgent {
             return parsed;
         }
 
+        if (isLeakedFunctionCall(raw)) {
+            log.warn("Node {} answer is still a leaked function_call after retry, apologizing instead of reading it aloud: {}",
+                    node.getClass().getSimpleName(), raw);
+            return Map.of("reply", "Не получилось вызвать инструмент для этого запроса, попробуйте переформулировать вопрос.",
+                    "actions", List.of());
+        }
+
         log.warn("Model answer not parseable as JSON, salvaging reply text: {}", raw);
         Map<String, Object> salvaged = salvage(raw);
         if (!sources.isEmpty()) salvaged.put("sources", sources);
         return salvaged;
+    }
+
+    private boolean isLeakedFunctionCall(String raw) {
+        return raw != null && LEAKED_FUNCTION_CALL_PATTERN.matcher(raw).find();
+    }
+
+    private record CallResult(String raw, boolean toolLimitHit, List<Map<String, String>> sources) {}
+
+    private CallResult callModel(AgentNode node, String prompt, Object[] tools, String transcript,
+                                 QuestionCategory category, boolean owner, int historySize) {
+        webSearchTool.resetSources();
+        toolCallLimiter.reset();
+        log.info("Node {} request: {}", node.getClass().getSimpleName(), transcript);
+        long start = System.currentTimeMillis();
+        try {
+            ChatResponse response = chatClient.prompt().user(prompt).tools(tools).call().chatResponse();
+            String raw = response != null && response.getResult() != null
+                    ? response.getResult().getOutput().getText()
+                    : null;
+            logUsage(response, category, owner, historySize, System.currentTimeMillis() - start);
+            return new CallResult(raw, toolCallLimiter.limitExceeded(), webSearchTool.collectedSources());
+        } finally {
+            webSearchTool.resetSources();
+            toolCallLimiter.reset();
+        }
     }
 
     /** Разбирает ответ модели, терпя экранированные кавычки и вложенный в reply JSON. */

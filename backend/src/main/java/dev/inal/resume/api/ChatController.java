@@ -93,7 +93,12 @@ public class ChatController {
                 && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken);
         Map<String, Object> result = resumeAgent.respond(List.of(new ChatRequest.Message("user", text)), owner);
-        String reply = String.valueOf(result.get("reply"));
+        Object replyValue = result.get("reply");
+        String reply = replyValue == null ? "" : String.valueOf(replyValue);
+        if (reply.isBlank()) {
+            log.warn("Node produced a blank reply for voice request, using fallback text: {}", result);
+            reply = "Не получилось сформировать ответ, попробуйте ещё раз.";
+        }
         return voiceResponse(reply, text, HttpStatus.OK);
     }
 
