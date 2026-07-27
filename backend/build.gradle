@@ -20,6 +20,7 @@ repositories {
 dependencyManagement {
     imports {
         mavenBom "org.springframework.ai:spring-ai-bom:1.0.9"
+        mavenBom "io.grpc:grpc-bom:1.60.1"
     }
 }
 
@@ -34,7 +35,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'com.yandex.cloud:java-genproto:2.8.0'
-    implementation 'io.grpc:grpc-netty-shaded:1.43.2'
+    implementation 'io.grpc:grpc-netty-shaded'
     implementation platform('it.tdlight:tdlight-java-bom:3.5.3+td.1.8.65')
     implementation 'it.tdlight:tdlight-java'
     implementation group: 'it.tdlight', name: 'tdlight-natives', classifier: 'linux_amd64_gnu_ssl3'

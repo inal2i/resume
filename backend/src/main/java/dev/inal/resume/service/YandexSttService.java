@@ -82,7 +82,8 @@ public class YandexSttService {
 
         Metadata metadata = new Metadata();
         metadata.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Api-Key " + apiKey);
-        RecognizerGrpc.RecognizerStub stub = MetadataUtils.attachHeaders(RecognizerGrpc.newStub(channel()), metadata);
+        RecognizerGrpc.RecognizerStub stub = RecognizerGrpc.newStub(channel())
+                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(metadata));
 
         StringBuilder result = new StringBuilder();
         CountDownLatch done = new CountDownLatch(1);
