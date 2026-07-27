@@ -79,6 +79,7 @@ public class YandexSttService {
         if (apiKey == null || apiKey.isBlank()) {
             throw new IllegalStateException("YANDEX_STT_API_KEY is not configured");
         }
+        log.info("Yandex STT request: {} bytes, sampleRate={}, lang={}", audio.length, sampleRateHertz, lang);
 
         Metadata metadata = new Metadata();
         metadata.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Api-Key " + apiKey);
@@ -150,6 +151,8 @@ public class YandexSttService {
             log.error("Yandex STT streaming failed: {}", failure.get().getMessage(), failure.get());
             throw new IllegalStateException("Yandex STT streaming failed: " + failure.get().getMessage(), failure.get());
         }
-        return result.toString().trim();
+        String text = result.toString().trim();
+        log.info("Yandex STT response: \"{}\"", text);
+        return text;
     }
 }

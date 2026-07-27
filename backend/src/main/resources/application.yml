@@ -75,3 +75,4 @@ app:
         token: ${MAX_TOKEN_PERSONAL:}
   yandex:
     stt-api-key: ${YANDEX_STT_API_KEY:}
+    tts-api-key: ${YANDEX_TTS_API_KEY:${app.yandex.stt-api-key}}

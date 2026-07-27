@@ -84,13 +84,14 @@ public class RouterAgent {
         String systemPrompt = owner ? SYSTEM_PROMPT + OWNER_CATEGORY : SYSTEM_PROMPT;
         String prompt = systemPrompt + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
 
+        log.info("Router request (owner={}): {}", owner, transcript);
         long start = System.currentTimeMillis();
         try {
             ChatResponse response = chatClient.prompt().user(prompt).options(LITE_OPTIONS).call().chatResponse();
             String raw = response != null && response.getResult() != null
                     ? response.getResult().getOutput().getText()
                     : null;
-            log.debug("Router raw answer: {}", raw);
+            log.info("Router response: {}", raw);
             QuestionCategory category = parse(raw, owner);
             logDecision(category, response, owner, System.currentTimeMillis() - start);
             return category;

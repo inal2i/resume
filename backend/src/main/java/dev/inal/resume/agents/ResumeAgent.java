@@ -98,6 +98,7 @@ public class ResumeAgent {
         String raw;
         boolean toolLimitHit;
         List<Map<String, String>> sources;
+        log.info("Node {} request: {}", node.getClass().getSimpleName(), transcript);
         long start = System.currentTimeMillis();
         try {
             ChatResponse response = chatClient.prompt().user(prompt).tools(tools).call().chatResponse();
@@ -111,7 +112,7 @@ public class ResumeAgent {
             webSearchTool.resetSources();
             toolCallLimiter.reset();
         }
-        log.debug("Node {} raw answer: {}", node.getClass().getSimpleName(), raw);
+        log.info("Node {} response: {}", node.getClass().getSimpleName(), raw);
 
         if (raw == null || raw.isBlank()) {
             String reply = toolLimitHit
@@ -173,13 +174,28 @@ public class ResumeAgent {
 
     private String salvageReply(String raw) {
         var matcher = REPLY_PATTERN.matcher(raw);
-        String text = matcher.find() ? matcher.group(1) : raw;
+        String text = matcher.find() ? matcher.group(1) : stripReplyEnvelope(raw);
         text = unescapeQuotes(text)
                 .replaceAll("[{\\[]\\s*[\"']?(actions|type)[\"']?.*$", "")
                 .replaceAll("```[a-z]*", "")
                 .replace("```", "")
                 .trim();
         return text.isBlank() ? unescapeQuotes(raw).trim() : text;
+    }
+
+    /**
+     * Последний рубеж перед тем, как озвучить/показать сырой JSON целиком: если
+     * REPLY_PATTERN не смог найти границы reply (например, модель воткнула
+     * незаэкранированную кавычку посреди текста и тем самым оборвала JSON-строку
+     * раньше времени), хотя бы отрезаем очевидную обёртку {"reply":"…"} по краям —
+     * то, что останется внутри, гораздо ближе к читаемому тексту, чем дословный
+     * JSON со скобками и служебным ключом "reply", который иначе прочитает TTS.
+     */
+    private String stripReplyEnvelope(String raw) {
+        String s = raw.trim();
+        s = s.replaceFirst("^\\{\\s*[\"']reply[\"']\\s*:\\s*[\"']", "");
+        s = s.replaceFirst("[\"']?\\s*\\}\\s*$", "");
+        return s;
     }
 
     private List<Object> salvageActions(String raw) {
