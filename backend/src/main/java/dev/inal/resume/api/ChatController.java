@@ -2,6 +2,7 @@ package dev.inal.resume.api;
 
 import dev.inal.resume.agents.ResumeAgent;
 import dev.inal.resume.service.ThemeService;
+import dev.inal.resume.service.YandexSttService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.retry.NonTransientAiException;
@@ -14,6 +15,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -25,13 +27,15 @@ public class ChatController {
 
     private final ResumeAgent resumeAgent;
     private final ThemeService themeService;
+    private final YandexSttService yandexSttService;
 
     @Value("${spring.ai.gigachat.chat.options.model}")
     private String modelName;
 
-    public ChatController(ResumeAgent resumeAgent, ThemeService themeService) {
+    public ChatController(ResumeAgent resumeAgent, ThemeService themeService, YandexSttService yandexSttService) {
         this.resumeAgent = resumeAgent;
         this.themeService = themeService;
+        this.yandexSttService = yandexSttService;
     }
 
     @GetMapping(value = "/info", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -48,6 +52,33 @@ public class ChatController {
                 && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken);
         return ResponseEntity.ok(resumeAgent.respond(request.messages(), owner));
+    }
+
+    /** Аудио — сырой PCM 16-bit little-endian mono, ESP32S3 присылает уже законченную голосовую фразу целиком. */
+    @PostMapping(value = "/voice", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<?> voice(@RequestBody byte[] audio, Authentication authentication) {
+        if (audio == null || audio.length == 0) {
+            return ResponseEntity.badRequest().body("No audio provided");
+        }
+        String text;
+        try {
+            text = yandexSttService.recognize(audio);
+        } catch (Exception e) {
+            log.error("STT recognition failed: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("reply", "Не удалось распознать голосовой запрос, попробуйте ещё раз.", "actions", List.of()));
+        }
+        if (text.isBlank()) {
+            return ResponseEntity.ok(Map.of("reply", "Не расслышал вопрос, повторите, пожалуйста.", "actions", List.of()));
+        }
+
+        boolean owner = authentication != null
+                && authentication.isAuthenticated()
+                && !(authentication instanceof AnonymousAuthenticationToken);
+        Map<String, Object> result = new LinkedHashMap<>(
+                resumeAgent.respond(List.of(new ChatRequest.Message("user", text)), owner));
+        result.put("transcript", text);
+        return ResponseEntity.ok(result);
     }
 
     @ExceptionHandler({NonTransientAiException.class, TransientAiException.class})

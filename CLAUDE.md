@@ -60,8 +60,9 @@ Browser → Vite proxy (/api → :8080) → Spring Boot
 - **`agents/ResumeAgent`** — оркестратор мультиагентной системы: `RouterAgent` (GigaChat Lite) классифицирует запрос в категорию (`QuestionCategory`), затем специализированный `AgentNode` из `agents/nodes/` (Resume / Page / Contact / WebSearch / Smalltalk / Owner) обрабатывает его своим узким промптом и своим набором инструментов. Ожидает JSON `{"reply":"…","actions":[…]}`, парсит вручную (ищет первые `{` / `}`). Общие фрагменты промптов — в `agents/Prompts`.
 - **`service/ThemeService`** — генерирует AI-палитру цветов через GigaChat.
 - **`service/CalendarService`** — Google Calendar FreeBusy API (сервисный аккаунт из `resources/google-calendar-sa.json`), бронирование слотов, отправка email-подтверждения через Gmail SMTP.
-- **`api/ChatController`** — `POST /api/chat`, `POST /api/theme`.
+- **`api/ChatController`** — `POST /api/chat`, `POST /api/theme`, `POST /api/voice` (голосовой ввод для ESP32S3: сырой PCM → `YandexSttService` → `ResumeAgent`, ответ текстовый).
 - **`api/CalendarController`** — `GET /api/calendar/slots?date=`, `POST /api/calendar/book`.
+- **`service/YandexSttService`** — потоковое распознавание речи через Yandex SpeechKit Recognizer v3 (gRPC, `stt.api.cloud.yandex.net:443`). Аудио — сырой PCM 16-bit little-endian mono, 16 кГц (см. `app.yandex.stt-sample-rate`). EOU внешний: конец фразы форсируется сразу после последнего чанка, без ожидания паузы.
 - **`config/WebConfig`** — CORS для dev-прокси.
 
 ### Frontend (`frontend/src/`)
@@ -88,5 +89,6 @@ AI отвечает массивом `actions`, которые `useStore.applyAc
 | `GIGACHAT_CLIENT_ID` | из `application.yml` | нет |
 | `GIGACHAT_CLIENT_SECRET` | из `application.yml` | нет |
 | `MAIL_PASSWORD` | — | **да** |
+| `YANDEX_STT_API_KEY` | — | нужна для `/api/voice` |
 
 Файл `backend/src/main/resources/google-calendar-sa.json` (сервисный аккаунт Google) должен присутствовать в репозитории.

@@ -73,3 +73,5 @@ app:
       - phone: "+79188207802"
         description: личный основной аккаунт MAX
         token: ${MAX_TOKEN_PERSONAL:}
+  yandex:
+    stt-api-key: ${YANDEX_STT_API_KEY:}
