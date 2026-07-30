@@ -54,6 +54,9 @@ public class CalendarService {
     /** Свободный слот: время начала и сколько минут доступно до следующего события / конца дня. */
     public record Slot(String time, int maxDuration) {}
 
+    /** Период занятости (без названия и деталей события) — для незалогиненных посетителей. */
+    public record BusyPeriod(String date, String start, String end) {}
+
     private final Calendar client;
     private final JavaMailSender mailSender;
 
@@ -116,6 +119,48 @@ public class CalendarService {
             slotStart = slotStart.plusMinutes(30);
         }
         return slots;
+    }
+
+    /**
+     * Периоды занятости (только время, без названий/деталей) на ближайшие {@code workdaysAhead}
+     * рабочих дней, в рамках рабочих часов ({@link #WORK_HOUR_START}—{@link #WORK_HOUR_END}).
+     * Предназначено для незалогиненных посетителей — в отличие от {@link #getUpcomingEvents},
+     * не раскрывает содержимое календаря.
+     */
+    public List<BusyPeriod> getBusyPeriods(int workdaysAhead) {
+        ZoneId zone = ZoneId.of(TIME_ZONE);
+        DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+        DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm");
+
+        List<BusyPeriod> result = new ArrayList<>();
+        LocalDate date = LocalDate.now(zone);
+        int collected = 0;
+        while (collected < workdaysAhead) {
+            DayOfWeek dow = date.getDayOfWeek();
+            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
+                ZonedDateTime dayStart = date.atTime(WORK_HOUR_START, 0).atZone(zone);
+                ZonedDateTime dayEnd = date.atTime(WORK_HOUR_END, 0).atZone(zone);
+                List<TimePeriod> busy;
+                try {
+                    busy = fetchBusy(dayStart, dayEnd);
+                } catch (Exception e) {
+                    log.error("FreeBusy query failed for date={}: {}", date, e.getMessage(), e);
+                    busy = Collections.emptyList();
+                }
+                for (TimePeriod p : busy) {
+                    ZonedDateTime bs = Instant.ofEpochMilli(p.getStart().getValue()).atZone(zone);
+                    ZonedDateTime be = Instant.ofEpochMilli(p.getEnd().getValue()).atZone(zone);
+                    ZonedDateTime s = bs.isBefore(dayStart) ? dayStart : bs;
+                    ZonedDateTime e = be.isAfter(dayEnd) ? dayEnd : be;
+                    if (e.isAfter(s)) {
+                        result.add(new BusyPeriod(date.format(dateFmt), s.format(timeFmt), e.format(timeFmt)));
+                    }
+                }
+                collected++;
+            }
+            date = date.plusDays(1);
+        }
+        return result;
     }
 
     /** Сколько минут свободно начиная с start — до ближайшего занятого периода или конца дня. */
