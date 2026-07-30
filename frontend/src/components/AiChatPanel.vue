@@ -21,7 +21,7 @@
       <template v-for="(msg, i) in state.messages" :key="i">
         <div v-if="msg.role === 'user'" class="msg-user">{{ msg.text }}</div>
         <template v-else>
-          <div class="msg-assistant">{{ msg.text }}</div>
+          <div class="msg-assistant" v-html="renderMarkdown(msg.text)" />
           <details v-if="msg.sources?.length" class="msg-sources">
             <summary class="sources-summary">🌐 Источники ({{ msg.sources.length }})</summary>
             <div class="sources-list">
@@ -97,7 +97,23 @@
 
 <script setup>
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { useStore, parseLines } from '../composables/useStore.js'
+
+marked.setOptions({ breaks: true })
+
+const mdRenderer = new marked.Renderer()
+mdRenderer.link = ({ href, title, tokens }) => {
+  const text = mdRenderer.parser.parseInline(tokens)
+  const titleAttr = title ? ` title="${title}"` : ''
+  return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`
+}
+
+function renderMarkdown(text) {
+  const html = marked.parse(text ?? '', { renderer: mdRenderer })
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'rel'] })
+}
 
 const { state, send, toggleChat, showCalendar } = useStore()
 const messagesEl = ref(null)
@@ -286,6 +302,64 @@ function openCalendar() {
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--ink);
+}
+.msg-assistant :deep(p) { margin: 0 0 8px; }
+.msg-assistant :deep(p:last-child) { margin-bottom: 0; }
+.msg-assistant :deep(ul),
+.msg-assistant :deep(ol) { margin: 0 0 8px; padding-left: 20px; }
+.msg-assistant :deep(li) { margin: 2px 0; }
+.msg-assistant :deep(a) { color: var(--accent); text-decoration: underline; }
+.msg-assistant :deep(strong) { color: var(--ink); font-weight: 700; }
+.msg-assistant :deep(em) { font-style: italic; }
+.msg-assistant :deep(code) {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  background: var(--chip);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.msg-assistant :deep(pre) {
+  background: var(--chip);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  margin: 0 0 8px;
+}
+.msg-assistant :deep(pre code) {
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.msg-assistant :deep(blockquote) {
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--panel-line);
+  color: var(--ink-dim);
+}
+.msg-assistant :deep(h1),
+.msg-assistant :deep(h2),
+.msg-assistant :deep(h3) {
+  margin: 0 0 6px;
+  font-family: 'Big Shoulders Display', sans-serif;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.msg-assistant :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--panel-line);
+  margin: 8px 0;
+}
+.msg-assistant :deep(table) {
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+.msg-assistant :deep(th),
+.msg-assistant :deep(td) {
+  border: 1px solid var(--panel-line);
+  padding: 4px 8px;
 }
 .msg-sources {
   align-self: flex-start;
