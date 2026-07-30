@@ -40,13 +40,14 @@ public class MaxTool {
             """)
     public Object getMaxChats(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
-            @ToolParam(description = "true — только чаты с непрочитанными") boolean unreadOnly,
-            @ToolParam(description = "число чатов, 1–15") int limit) {
+            @ToolParam(description = "true — только чаты с непрочитанными", required = false) Boolean unreadOnly,
+            @ToolParam(description = "число чатов, 1–15", required = false) Integer limit) {
         try {
-            int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
-            List<MaxService.ChatPreview> chats = maxService.getChats(phone, unreadOnly, capped);
+            boolean unread = Boolean.TRUE.equals(unreadOnly);
+            int capped = Math.max(1, Math.min(limit == null ? MAX_ITEMS : limit, MAX_ITEMS));
+            List<MaxService.ChatPreview> chats = maxService.getChats(phone, unread, capped);
             log.info("MAX chats tool call: phone='{}' unreadOnly={} -> {} chat(s)",
-                    phone, unreadOnly, chats.size());
+                    phone, unread, chats.size());
             return chats;
         } catch (Exception e) {
             log.error("Failed to fetch MAX chats for '{}': {}", phone, e.getMessage(), e);
@@ -61,9 +62,9 @@ public class MaxTool {
     public Object getMaxMessages(
             @ToolParam(description = "телефон аккаунта, например +79188207802") String phone,
             @ToolParam(description = "название чата или имя собеседника, как в списке чатов") String chat,
-            @ToolParam(description = "число сообщений, 1–15") int limit) {
+            @ToolParam(description = "число сообщений, 1–15", required = false) Integer limit) {
         try {
-            int capped = Math.max(1, Math.min(limit, MAX_ITEMS));
+            int capped = Math.max(1, Math.min(limit == null ? MAX_ITEMS : limit, MAX_ITEMS));
             List<MaxService.MessagePreview> messages = maxService.getMessages(phone, chat, capped);
             log.info("MAX messages tool call: phone='{}' chat='{}' -> {} message(s)",
                     phone, chat, messages.size());

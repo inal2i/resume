@@ -60,7 +60,7 @@ public class ChatController {
                 && !(authentication instanceof AnonymousAuthenticationToken);
         log.info("Client /api/chat request (owner={}, msgs={}): {}",
                 owner, request.messages().size(), request.messages().get(request.messages().size() - 1).text());
-        Map<String, Object> result = resumeAgent.respond(request.messages(), owner);
+        Map<String, Object> result = safeRespond(request.messages(), owner);
         log.info("Client /api/chat response: {}", result);
         return ResponseEntity.ok(result);
     }
@@ -92,7 +92,7 @@ public class ChatController {
         boolean owner = authentication != null
                 && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken);
-        Map<String, Object> result = resumeAgent.respond(List.of(new ChatRequest.Message("user", text)), owner);
+        Map<String, Object> result = safeRespond(List.of(new ChatRequest.Message("user", text)), owner);
         Object replyValue = result.get("reply");
         String reply = replyValue == null ? "" : String.valueOf(replyValue);
         if (reply.isBlank()) {
@@ -135,6 +135,24 @@ public class ChatController {
 
     private static String base64(String value) {
         return Base64.getEncoder().encodeToString((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * GigaChat иногда присылает function_call с битыми/отсутствующими аргументами (например, ключ с лишним
+     * пробелом), и Spring AI роняет это NullPointerException'ом при попытке распаковать null в примитивный
+     * параметр tool-метода — такое долетало бы до клиента голым HTTP 500. AI-специфичные ошибки (рейт-лимит,
+     * недоступность GigaChat) пробрасываем дальше — их обрабатывает {@link #handleAiError}.
+     */
+    private Map<String, Object> safeRespond(List<ChatRequest.Message> messages, boolean owner) {
+        try {
+            return resumeAgent.respond(messages, owner);
+        } catch (NonTransientAiException | TransientAiException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Unexpected error while handling chat request: {}", e.getMessage(), e);
+            return Map.of("reply", "Что-то пошло не так при обработке запроса, попробуйте переформулировать вопрос.",
+                    "actions", List.of());
+        }
     }
 
     @ExceptionHandler({NonTransientAiException.class, TransientAiException.class})

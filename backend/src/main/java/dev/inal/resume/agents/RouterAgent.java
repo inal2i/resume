@@ -60,12 +60,15 @@ public class RouterAgent {
 
     private static final String OWNER_CATEGORY = """
 
-            OWNER — личные данные Инала: его календарь и встречи, его почта и письма, его Telegram, его мессенджер MAX
+            OWNER — личные данные Инала: его календарь и встречи, его почта и письма, его Telegram, его мессенджер MAX, \
+            статус/доступность его сайтов (inal.tuaev.ru, zpshka.ru) по watchdog-логам
 
             Примеры OWNER:
             Посетитель: Что у меня в календаре на завтра? → {"category":"OWNER"}
             Посетитель: Есть новые письма на почте? → {"category":"OWNER"}
-            Посетитель: Что там непрочитанного в телеграме? → {"category":"OWNER"}""";
+            Посетитель: Что там непрочитанного в телеграме? → {"category":"OWNER"}
+            Посетитель: Как там мои сайты, всё живо? → {"category":"OWNER"}
+            Посетитель: zpshka.ru не падал сегодня? → {"category":"OWNER"}""";
 
     private final ChatClient chatClient;
     private final ObjectMapper objectMapper;

@@ -29,9 +29,9 @@ public class CalendarEventsTool {
             (inProgress=true): название, начало и конец (МСК).
             """)
     public Object getUpcomingEvents(
-            @ToolParam(description = "на сколько дней вперёд смотреть, обычно 2") int daysAhead) {
+            @ToolParam(description = "на сколько дней вперёд смотреть, обычно 2", required = false) Integer daysAhead) {
         try {
-            int capped = daysAhead > 0 ? daysAhead : DAYS_AHEAD;
+            int capped = daysAhead != null && daysAhead > 0 ? daysAhead : DAYS_AHEAD;
             List<CalendarService.UpcomingEvent> events = calendarService.getUpcomingEvents(MAX_EVENTS, capped);
             log.info("Upcoming events tool call: {} event(s) returned", events.size());
             return events;

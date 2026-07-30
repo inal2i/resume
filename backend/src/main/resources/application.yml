@@ -41,6 +41,8 @@ app:
   base-url: ${APP_BASE_URL:https://inal.tuaev.ru}
   media-path: /home/historeel/resume/media/
   cancel-secret: ${CANCEL_SECRET:}
+  watchdog:
+    log-path: ${WATCHDOG_LOG_PATH:/home/historeel/resume/watchdog.log}
   mailboxes:
     list:
       - address: inal4353@mail.ru

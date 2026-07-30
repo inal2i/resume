@@ -39,13 +39,14 @@ public class MailboxTool {
             """)
     public Object getEmails(
             @ToolParam(description = "адрес ящика, например inal4353@mail.ru") String mailbox,
-            @ToolParam(description = "true — только непрочитанные") boolean unreadOnly,
-            @ToolParam(description = "число писем, 1–10") int limit) {
+            @ToolParam(description = "true — только непрочитанные", required = false) Boolean unreadOnly,
+            @ToolParam(description = "число писем, 1–10", required = false) Integer limit) {
         try {
-            int capped = Math.max(1, Math.min(limit, MAX_EMAILS));
-            List<MailboxService.EmailPreview> emails = mailboxService.getEmails(mailbox, unreadOnly, capped);
+            boolean unread = Boolean.TRUE.equals(unreadOnly);
+            int capped = Math.max(1, Math.min(limit == null ? MAX_EMAILS : limit, MAX_EMAILS));
+            List<MailboxService.EmailPreview> emails = mailboxService.getEmails(mailbox, unread, capped);
             log.info("Mailbox emails tool call: mailbox='{}' unreadOnly={} -> {} email(s)",
-                    mailbox, unreadOnly, emails.size());
+                    mailbox, unread, emails.size());
             return emails;
         } catch (Exception e) {
             log.error("Failed to fetch emails from '{}': {}", mailbox, e.getMessage(), e);
