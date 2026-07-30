@@ -120,6 +120,7 @@ function initialModules() {
 }
 
 const savedTheme = localStorage.getItem('resume-theme') || 'forge'
+const AUTH_KEY = 'resume-owner-auth'
 
 const state = reactive({
   theme: savedTheme,
@@ -137,6 +138,9 @@ const state = reactive({
   spawnCount: 0,
   htmlCount: 0,
   chatOpen: false,
+  owner: !!sessionStorage.getItem(AUTH_KEY),
+  loginError: '',
+  loginBusy: false,
 })
 
 watch(() => state.theme, (t) => localStorage.setItem('resume-theme', t))
@@ -320,6 +324,42 @@ function fallback(text) {
   return { reply, modules }
 }
 
+function authHeaders() {
+  const auth = sessionStorage.getItem(AUTH_KEY)
+  return auth ? { Authorization: auth } : {}
+}
+
+function logout() {
+  sessionStorage.removeItem(AUTH_KEY)
+  state.owner = false
+}
+
+async function login(username, password) {
+  state.loginBusy = true
+  state.loginError = ''
+  try {
+    const authHeader = 'Basic ' + btoa(`${username}:${password}`)
+    const res = await fetch('/api/auth/whoami', { headers: { Authorization: authHeader } })
+    if (res.status === 401 || !res.ok) {
+      state.loginError = 'Неверный логин/пароль'
+      return false
+    }
+    const data = await res.json()
+    if (!data?.owner) {
+      state.loginError = 'Неверный логин/пароль'
+      return false
+    }
+    sessionStorage.setItem(AUTH_KEY, authHeader)
+    state.owner = true
+    return true
+  } catch (_) {
+    state.loginError = 'Ошибка соединения'
+    return false
+  } finally {
+    state.loginBusy = false
+  }
+}
+
 async function send(text) {
   text = (text || state.input || '').trim()
   if (!text || state.loading) return
@@ -330,9 +370,15 @@ async function send(text) {
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ messages: msgs.map(m => ({ role: m.role, text: m.text })) }),
     })
+    if (res.status === 401) {
+      logout()
+      state.messages = [...state.messages, { role: 'assistant', text: 'Неверный логин/пароль', modules: [] }]
+      state.loading = false
+      return
+    }
     if (!res.ok) {
       const err = await res.json().catch(() => null)
       if (err?.reply) {
@@ -413,6 +459,8 @@ export function useStore() {
     hideCalendar,
     applyAiTheme,
     toggleChat,
+    login,
+    logout,
   }
 }
 

@@ -18,14 +18,15 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+            LoggingBasicAuthenticationEntryPoint loggingEntryPoint) throws Exception {
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // /api/chat открыт для всех; BasicAuth опционален и лишь помечает
-                // запрос как отправленный владельцем (см. ChatController)
+                // /api/chat и /api/auth/whoami открыты для всех; BasicAuth опционален и лишь помечает
+                // запрос как отправленный владельцем (см. ChatController, AuthController)
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                .httpBasic(basic -> {});
+                .httpBasic(basic -> basic.authenticationEntryPoint(loggingEntryPoint));
         return http.build();
     }
 

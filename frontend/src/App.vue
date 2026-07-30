@@ -4,6 +4,7 @@
     <ResumeHeader />
     <ModulesGrid />
     <AiChatPanel />
+    <OwnerLogin />
     <button class="chat-fab" aria-label="Открыть чат" @click="toggleChat">
       <span class="chat-fab-icon">💬</span>
     </button>
@@ -16,6 +17,7 @@ import { useStore, startTimers } from './composables/useStore.js'
 import ResumeHeader from './components/ResumeHeader.vue'
 import ModulesGrid from './components/ModulesGrid.vue'
 import AiChatPanel from './components/AiChatPanel.vue'
+import OwnerLogin from './components/OwnerLogin.vue'
 
 const { state, toggleChat } = useStore()
 let stopTimers
