@@ -15,7 +15,7 @@ spring:
       client-secret: ${GIGACHAT_CLIENT_SECRET}
       chat:
         options:
-          model: GigaChat-Pro
+          model: GigaChat-2-Max
           temperature: 0.2
 
   mail:
@@ -26,6 +26,10 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+
+logging:
+  level:
+    chat.giga.springai.api.chat.GigachatLoggingInterceptor: DEBUG
 
 server:
   port: 8080

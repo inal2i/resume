@@ -1,5 +1,6 @@
 package dev.inal.resume.agents.nodes;
 
+import dev.inal.resume.agents.Action;
 import dev.inal.resume.agents.AgentNode;
 import dev.inal.resume.agents.Prompts;
 import dev.inal.resume.agents.QuestionCategory;
@@ -16,17 +17,9 @@ public class PageNode implements AgentNode {
 
             Ты можешь перестраивать страницу. """ + Prompts.MODULES + """
 
-            """ + Prompts.JSON_FORMAT + """
-
-            actions — массив (можно пустой) из:
-            {"type":"highlight","target":"<id>"} — подсветить и поднять модуль наверх
-            {"type":"promote","target":"<id>"} — поднять модуль наверх
-            {"type":"theme","theme":"forge|dossier|neon"} — сменить тему на готовую
-            {"type":"theme","theme":"ai","prompt":"описание темы"} — сгенерировать AI-палитру цветов по описанию
-            {"type":"spawn","title":"ЗАГОЛОВОК","body":"текст, пункты с '- '","size":"normal|wide"} — создать новый модуль
-            {"type":"uml","title":"ЗАГОЛОВОК","code":"Mermaid-код","size":"wide"} — нарисовать схему
-            {"type":"resize","target":"<id>","size":"wide|normal"} — изменить ширину модуля
-            {"type":"html","title":"ЗАГОЛОВОК","html":"<html/js код>","size":"normal|wide"} — показать произвольную HTML/JS визуализацию
+            """ + Prompts.JSON_FORMAT + "\n\n"
+            + Action.promptBlock(Action.HIGHLIGHT, Action.PROMOTE, Action.THEME_PRESET, Action.THEME_AI,
+                    Action.SPAWN, Action.UML, Action.RESIZE, Action.HTML) + """
 
             Правила:
             - просят сменить тему/оформление на что-то конкретное (стиль, настроение, цвет) → theme ai с кратким описанием на русском в поле prompt

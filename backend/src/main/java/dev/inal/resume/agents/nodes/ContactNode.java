@@ -1,5 +1,6 @@
 package dev.inal.resume.agents.nodes;
 
+import dev.inal.resume.agents.Action;
 import dev.inal.resume.agents.AgentNode;
 import dev.inal.resume.agents.Prompts;
 import dev.inal.resume.agents.QuestionCategory;
@@ -11,12 +12,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ContactNode implements AgentNode {
 
-    private static final String PROMPT = Prompts.PERSONA + """
-
-            """ + Prompts.JSON_FORMAT + """
-
-            actions — массив (можно пустой) из:
-            {"type":"calendar"} — показать модуль бронирования встречи
+    private static final String PROMPT = Prompts.PERSONA + "\n\n" + Prompts.JSON_FORMAT + "\n\n"
+            + Action.promptBlock(Action.CALENDAR) + """
 
             getBusyPeriods и sendEmailToInal — это РЕАЛЬНЫЕ ИНСТРУМЕНТЫ (function call), а не actions: \
             когда они нужны, ВЫЗОВИ ИХ по-настоящему и дождись результата, никогда не пиши их имя внутри \

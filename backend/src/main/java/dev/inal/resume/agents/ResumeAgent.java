@@ -69,10 +69,12 @@ public class ResumeAgent {
     private final Map<QuestionCategory, AgentNode> nodes;
     private final WebSearchTool webSearchTool;
     private final ToolCallLimiter toolCallLimiter;
+    private final ResponseTool responseTool;
 
     public ResumeAgent(ChatClient.Builder chatClientBuilder,
                        RouterAgent routerAgent, List<AgentNode> nodeList,
-                       WebSearchTool webSearchTool, ToolCallLimiter toolCallLimiter) {
+                       WebSearchTool webSearchTool, ToolCallLimiter toolCallLimiter,
+                       ResponseTool responseTool) {
         this.chatClient = chatClientBuilder.build();
         this.routerAgent = routerAgent;
         this.nodes = nodeList.stream().collect(Collectors.toMap(
@@ -80,6 +82,7 @@ public class ResumeAgent {
                 (a, b) -> a, () -> new EnumMap<>(QuestionCategory.class)));
         this.webSearchTool = webSearchTool;
         this.toolCallLimiter = toolCallLimiter;
+        this.responseTool = responseTool;
     }
 
     public Map<String, Object> respond(List<ChatRequest.Message> messages, boolean owner) {
@@ -100,10 +103,13 @@ public class ResumeAgent {
                 node.getClass().getSimpleName(), category, owner, window.size());
 
         String prompt = node.systemPrompt(owner) + "\n\nДИАЛОГ:\n" + transcript + "\n\nОтветь JSON.";
-        Object[] tools = node.tools(owner);
+        Object[] nodeTools = node.tools(owner);
+        Object[] tools = new Object[nodeTools.length + 1];
+        System.arraycopy(nodeTools, 0, tools, 0, nodeTools.length);
+        tools[nodeTools.length] = responseTool;
 
         CallResult result = callModel(node, prompt, tools, transcript, category, owner, window.size());
-        if (isLeakedFunctionCall(result.raw())) {
+        if (result.respondedVia() == null && isLeakedFunctionCall(result.raw())) {
             log.warn("Node {} leaked function_call as plain text instead of a real tool call, retrying once: {}",
                     node.getClass().getSimpleName(), result.raw());
             String retryPrompt = prompt + "\n\nВ прошлый раз ты написал вызов функции текстом вместо того, чтобы "
@@ -111,10 +117,16 @@ public class ResumeAgent {
                     + "по-настоящему и не пиши в ответе JSON с полем function_call.";
             result = callModel(node, retryPrompt, tools, transcript, category, owner, window.size());
         }
-        String raw = result.raw();
-        boolean toolLimitHit = result.toolLimitHit();
+        // Отдельный ретрай на "respond() вызван, но JSON в answer оборван" сюда специально не добавлен:
+        // это воспроизводится детерминированно (тот же обрубленный JSON что в первый раз), а не флакует —
+        // повтор тратит ещё один полный цикл tool-вызовов впустую и рискует упереться в таймаут прокси
+        // без какого-либо шанса на успех. Такой случай сразу уходит в salvage()/graceful-деградацию ниже.
         List<Map<String, String>> sources = result.sources();
-        log.info("Node {} response: {}", node.getClass().getSimpleName(), raw);
+        boolean viaTool = result.respondedVia() != null;
+        String raw = viaTool ? result.respondedVia() : result.raw();
+        boolean toolLimitHit = result.toolLimitHit();
+        log.info("Node {} response ({}): {}", node.getClass().getSimpleName(),
+                viaTool ? "via respond() tool call" : "raw text", raw);
 
         if (raw == null || raw.isBlank()) {
             String reply = toolLimitHit
@@ -140,20 +152,32 @@ public class ResumeAgent {
 
         log.warn("Model answer not parseable as JSON, salvaging reply text: {}", raw);
         Map<String, Object> salvaged = salvage(raw);
+        if (isJsonPunctuationNoise(String.valueOf(salvaged.get("reply")))) {
+            log.warn("Node {} salvaged reply is just JSON punctuation noise (likely a truncated respond() call "
+                    + "even after retry), apologizing instead: {}", node.getClass().getSimpleName(), raw);
+            salvaged.put("reply", "Не получилось сформировать ответ, попробуйте ещё раз или переформулируйте вопрос.");
+        }
         if (!sources.isEmpty()) salvaged.put("sources", sources);
         return salvaged;
+    }
+
+    /** true, если после salvage от reply остался только JSON-мусор ({, [, кавычки), а не читаемый текст. */
+    private boolean isJsonPunctuationNoise(String reply) {
+        return reply.isBlank() || reply.matches("[{}\\[\\],\\s\"']*");
     }
 
     private boolean isLeakedFunctionCall(String raw) {
         return raw != null && LEAKED_FUNCTION_CALL_PATTERN.matcher(raw).find();
     }
 
-    private record CallResult(String raw, boolean toolLimitHit, List<Map<String, String>> sources) {}
+    private record CallResult(String raw, boolean toolLimitHit, List<Map<String, String>> sources,
+                              String respondedVia) {}
 
     private CallResult callModel(AgentNode node, String prompt, Object[] tools, String transcript,
                                  QuestionCategory category, boolean owner, int historySize) {
         webSearchTool.resetSources();
         toolCallLimiter.reset();
+        responseTool.reset();
         log.info("Node {} request: {}", node.getClass().getSimpleName(), transcript);
         long start = System.currentTimeMillis();
         try {
@@ -162,10 +186,12 @@ public class ResumeAgent {
                     ? response.getResult().getOutput().getText()
                     : null;
             logUsage(response, category, owner, historySize, System.currentTimeMillis() - start);
-            return new CallResult(raw, toolCallLimiter.limitExceeded(), webSearchTool.collectedSources());
+            return new CallResult(raw, toolCallLimiter.limitExceeded(), webSearchTool.collectedSources(),
+                    responseTool.captured());
         } finally {
             webSearchTool.resetSources();
             toolCallLimiter.reset();
+            responseTool.reset();
         }
     }
 

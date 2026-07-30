@@ -1,5 +1,6 @@
 package dev.inal.resume.agents.nodes;
 
+import dev.inal.resume.agents.Action;
 import dev.inal.resume.agents.AgentNode;
 import dev.inal.resume.agents.Prompts;
 import dev.inal.resume.agents.QuestionCategory;
@@ -13,13 +14,9 @@ public class ResumeNode implements AgentNode {
 
             Отвечай ТОЛЬКО на основе фактов ниже.
 
-            """ + Prompts.JSON_FORMAT + """
-
-            actions — массив (можно пустой) из:
-            {"type":"highlight","target":"<id>"} — подсветить и поднять модуль наверх
-            {"type":"promote","target":"<id>"} — поднять модуль наверх
-            {"type":"spawn","title":"ЗАГОЛОВОК","body":"текст, пункты с '- '","size":"normal|wide"} — создать новый модуль
-            """ + Prompts.MODULES + """
+            """ + Prompts.JSON_FORMAT + "\n\n"
+            + Action.promptBlock(Action.HIGHLIGHT, Action.PROMOTE, Action.SPAWN) + "\n\n"
+            + Prompts.MODULES + """
 
             Правила:
             - спросили про технологию/опыт → highlight нужного модуля
