@@ -57,27 +57,46 @@ public class CalendarService {
     /** Период занятости (без названия и деталей события) — для незалогиненных посетителей. */
     public record BusyPeriod(String date, String start, String end) {}
 
-    private final Calendar client;
+    private volatile Calendar client;
     private final JavaMailSender mailSender;
 
     @Value("${app.base-url:http://localhost:8080}")
     private String baseUrl;
 
-    /** Секрет для подписи owner-ссылок отмены; по умолчанию берётся из пароля почты. */
+    /** Секрет для подписи owner-ссылок отмены (env CANCEL_SECRET); без него owner-ссылки не работают. */
     @Value("${app.cancel-secret:}")
     private String cancelSecret;
 
-    public CalendarService(JavaMailSender mailSender) throws Exception {
+    public CalendarService(JavaMailSender mailSender) {
         this.mailSender = mailSender;
-        InputStream is = saJsonStream();
-        GoogleCredentials credentials = GoogleCredentials
-                .fromStream(is)
-                .createScoped(CalendarScopes.CALENDAR);
-        client = new Calendar.Builder(
-                GoogleNetHttpTransport.newTrustedTransport(),
-                GsonFactory.getDefaultInstance(),
-                new HttpCredentialsAdapter(credentials)
-        ).setApplicationName("Resume Calendar").build();
+    }
+
+    /**
+     * Ленивая инициализация Google-клиента: отсутствующий или битый сервисный аккаунт
+     * не должен валить старт всего приложения — без календаря сайт продолжает работать,
+     * а при исправлении окружения следующая попытка инициализации может пройти успешно.
+     */
+    private Calendar client() throws Exception {
+        Calendar current = client;
+        if (current != null) return current;
+        synchronized (this) {
+            if (client == null) {
+                InputStream is = saJsonStream();
+                if (is == null) {
+                    throw new IllegalStateException("Календарь недоступен: нет ни файла "
+                            + "google-calendar-sa.json в ресурсах, ни переменной GOOGLE_SA_JSON");
+                }
+                GoogleCredentials credentials = GoogleCredentials
+                        .fromStream(is)
+                        .createScoped(CalendarScopes.CALENDAR);
+                client = new Calendar.Builder(
+                        GoogleNetHttpTransport.newTrustedTransport(),
+                        GsonFactory.getDefaultInstance(),
+                        new HttpCredentialsAdapter(credentials)
+                ).setApplicationName("Resume Calendar").build();
+            }
+            return client;
+        }
     }
 
     private static InputStream saJsonStream() {
@@ -132,33 +151,39 @@ public class CalendarService {
         DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy");
         DateTimeFormatter timeFmt = DateTimeFormatter.ofPattern("HH:mm");
 
-        List<BusyPeriod> result = new ArrayList<>();
+        List<LocalDate> workdays = new ArrayList<>();
         LocalDate date = LocalDate.now(zone);
-        int collected = 0;
-        while (collected < workdaysAhead) {
+        while (workdays.size() < workdaysAhead) {
             DayOfWeek dow = date.getDayOfWeek();
-            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
-                ZonedDateTime dayStart = date.atTime(WORK_HOUR_START, 0).atZone(zone);
-                ZonedDateTime dayEnd = date.atTime(WORK_HOUR_END, 0).atZone(zone);
-                List<TimePeriod> busy;
-                try {
-                    busy = fetchBusy(dayStart, dayEnd);
-                } catch (Exception e) {
-                    log.error("FreeBusy query failed for date={}: {}", date, e.getMessage(), e);
-                    busy = Collections.emptyList();
-                }
-                for (TimePeriod p : busy) {
-                    ZonedDateTime bs = Instant.ofEpochMilli(p.getStart().getValue()).atZone(zone);
-                    ZonedDateTime be = Instant.ofEpochMilli(p.getEnd().getValue()).atZone(zone);
-                    ZonedDateTime s = bs.isBefore(dayStart) ? dayStart : bs;
-                    ZonedDateTime e = be.isAfter(dayEnd) ? dayEnd : be;
-                    if (e.isAfter(s)) {
-                        result.add(new BusyPeriod(date.format(dateFmt), s.format(timeFmt), e.format(timeFmt)));
-                    }
-                }
-                collected++;
-            }
+            if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) workdays.add(date);
             date = date.plusDays(1);
+        }
+
+        // Один FreeBusy-запрос на весь диапазон вместо запроса на каждый день —
+        // меньше латентность и обращений к квоте Google API; нарезка по дням локальная
+        List<TimePeriod> busy;
+        try {
+            busy = fetchBusy(workdays.get(0).atTime(WORK_HOUR_START, 0).atZone(zone),
+                    workdays.get(workdays.size() - 1).atTime(WORK_HOUR_END, 0).atZone(zone));
+        } catch (Exception e) {
+            log.error("FreeBusy query failed for range {}..{}: {}",
+                    workdays.get(0), workdays.get(workdays.size() - 1), e.getMessage(), e);
+            return List.of();
+        }
+
+        List<BusyPeriod> result = new ArrayList<>();
+        for (LocalDate day : workdays) {
+            ZonedDateTime dayStart = day.atTime(WORK_HOUR_START, 0).atZone(zone);
+            ZonedDateTime dayEnd = day.atTime(WORK_HOUR_END, 0).atZone(zone);
+            for (TimePeriod p : busy) {
+                ZonedDateTime bs = Instant.ofEpochMilli(p.getStart().getValue()).atZone(zone);
+                ZonedDateTime be = Instant.ofEpochMilli(p.getEnd().getValue()).atZone(zone);
+                ZonedDateTime s = bs.isBefore(dayStart) ? dayStart : bs;
+                ZonedDateTime e = be.isAfter(dayEnd) ? dayEnd : be;
+                if (e.isAfter(s)) {
+                    result.add(new BusyPeriod(day.format(dateFmt), s.format(timeFmt), e.format(timeFmt)));
+                }
+            }
         }
         return result;
     }
@@ -181,7 +206,7 @@ public class CalendarService {
                 .setTimeMin(new DateTime(from.toInstant().toEpochMilli()))
                 .setTimeMax(new DateTime(to.toInstant().toEpochMilli()))
                 .setItems(List.of(new FreeBusyRequestItem().setId(CALENDAR_ID)));
-        FreeBusyResponse resp = client.freebusy().query(req).execute();
+        FreeBusyResponse resp = client().freebusy().query(req).execute();
         FreeBusyCalendar cal = resp.getCalendars().get(CALENDAR_ID);
         return (cal != null && cal.getBusy() != null) ? cal.getBusy() : Collections.emptyList();
     }
@@ -194,19 +219,32 @@ public class CalendarService {
         });
     }
 
-    /** Books a slot and returns the Google Calendar event ID. */
-    public String bookSlot(LocalDate date, String time, int durationMinutes,
+    /**
+     * Books a slot and returns the Google Calendar event ID.
+     * Повторяет все ограничения {@link #getAvailableSlots} (рабочие дни и часы, не в прошлом):
+     * запрос может прийти напрямую в API мимо UI со слотами. {@code synchronized} закрывает
+     * гонку check-then-insert — два одновременных запроса на один слот прошли бы оба.
+     */
+    public synchronized String bookSlot(LocalDate date, String time, int durationMinutes,
                            String name, String email, String topic, String description) throws Exception {
         if (durationMinutes < MIN_DURATION_MINUTES || durationMinutes > MAX_DURATION_MINUTES) {
             throw new IllegalArgumentException("Duration must be between " + MIN_DURATION_MINUTES
                     + " and " + MAX_DURATION_MINUTES + " minutes");
         }
+        DayOfWeek dow = date.getDayOfWeek();
+        if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY) {
+            throw new IllegalStateException("Slot " + date + " falls on a weekend");
+        }
         ZoneId zone = ZoneId.of(TIME_ZONE);
         ZonedDateTime start = date.atTime(LocalTime.parse(time)).atZone(zone);
         ZonedDateTime end = start.plusMinutes(durationMinutes);
 
-        if (end.isAfter(date.atTime(WORK_HOUR_END, 0).atZone(zone))) {
-            throw new IllegalStateException("Slot " + date + " " + time + " + " + durationMinutes + "m exceeds working hours");
+        if (start.isBefore(date.atTime(WORK_HOUR_START, 0).atZone(zone))
+                || end.isAfter(date.atTime(WORK_HOUR_END, 0).atZone(zone))) {
+            throw new IllegalStateException("Slot " + date + " " + time + " + " + durationMinutes + "m is outside working hours");
+        }
+        if (start.isBefore(ZonedDateTime.now(zone).plusMinutes(30))) {
+            throw new IllegalStateException("Slot " + date + " " + time + " is in the past or less than 30 minutes away");
         }
         // Проверка занятости не должна валить бронирование при сбое FreeBusy —
         // деградируем так же, как getAvailableSlots
@@ -240,7 +278,7 @@ public class CalendarService {
                         .setDateTime(new DateTime(end.toInstant().toEpochMilli()))
                         .setTimeZone(TIME_ZONE));
 
-        Event inserted = client.events().insert(CALENDAR_ID, event).execute();
+        Event inserted = client().events().insert(CALENDAR_ID, event).execute();
         String eventId = inserted.getId();
         sendConfirmation(email, name, date, time, durationMinutes, topic, description, eventId);
         sendOwnerNotification(name, email, date, time, durationMinutes, topic, description, eventId);
@@ -257,7 +295,7 @@ public class CalendarService {
     public List<UpcomingEvent> getUpcomingEvents(int maxCount, int daysAhead) throws Exception {
         ZoneId zone = ZoneId.of(TIME_ZONE);
         ZonedDateTime now = ZonedDateTime.now(zone);
-        Events response = client.events().list(CALENDAR_ID)
+        Events response = client().events().list(CALENDAR_ID)
                 .setTimeMin(new DateTime(now.toInstant().toEpochMilli()))
                 .setTimeMax(new DateTime(now.plusDays(daysAhead).toInstant().toEpochMilli()))
                 .setSingleEvents(true)
@@ -318,9 +356,9 @@ public class CalendarService {
      * Throws exception if event not found or already deleted.
      */
     public CancelledEvent cancelEvent(String eventId, boolean byOwner) throws Exception {
-        Event event = client.events().get(CALENDAR_ID, eventId).execute();
+        Event event = client().events().get(CALENDAR_ID, eventId).execute();
         CancelledEvent info = parseEventInfo(event);
-        client.events().delete(CALENDAR_ID, eventId).execute();
+        client().events().delete(CALENDAR_ID, eventId).execute();
         log.info("Event {} cancelled by {} (guest: {})", eventId, byOwner ? "owner" : "guest", info.guestName());
         if (byOwner) {
             sendCancellationToGuest(info);

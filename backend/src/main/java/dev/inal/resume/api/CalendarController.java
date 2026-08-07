@@ -59,7 +59,11 @@ public class CalendarController {
         } catch (IllegalStateException e) {
             log.warn("Booking rejected date={} time={}: {}", req.date(), req.time(), e.getMessage());
             return ResponseEntity.status(409).body(Map.of("success", false, "error",
-                    "Это время уже занято или выходит за рабочие часы. Выберите другой слот"));
+                    "Это время недоступно: занято, вне рабочих часов или уже прошло. Выберите другой слот"));
+        } catch (java.time.format.DateTimeParseException e) {
+            log.warn("Booking rejected date={} time={}: {}", req.date(), req.time(), e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error",
+                    "Некорректная дата или время"));
         } catch (Exception e) {
             log.error("Booking failed date={} time={} name={}: {}", req.date(), req.time(), req.name(), e.getMessage(), e);
             return ResponseEntity.status(500).body(Map.of("success", false, "error",
@@ -67,7 +71,39 @@ public class CalendarController {
         }
     }
 
+    /**
+     * Страница подтверждения отмены — без побочных эффектов. Почтовые антивирусы и
+     * генераторы превью автоматически переходят по GET-ссылкам из писем, поэтому само
+     * удаление события выполняется только по POST с кнопки этой страницы.
+     */
     @GetMapping(value = "/cancel/{eventId}", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> cancelConfirm(@PathVariable String eventId,
+                                                @RequestParam(name = "by", defaultValue = "guest") String by,
+                                                @RequestParam(name = "token", required = false) String token) {
+        boolean byOwner = "owner".equals(by);
+        if (byOwner && !calendarService.isOwnerCancelTokenValid(eventId, token)) {
+            log.warn("Owner cancel rejected for event {}: invalid token", eventId);
+            return ResponseEntity.status(403)
+                    .contentType(MediaType.TEXT_HTML)
+                    .body(cancelPage("Ошибка", "Ссылка недействительна",
+                            "Эта ссылка отмены недействительна. Используйте ссылку из письма-уведомления.", true));
+        }
+        String form = "<form method=\"post\" action=\"/api/calendar/cancel/" + escHtml(eventId) + "\" style=\"margin:0;\">"
+                + "<input type=\"hidden\" name=\"by\" value=\"" + escHtml(by) + "\">"
+                + (token != null ? "<input type=\"hidden\" name=\"token\" value=\"" + escHtml(token) + "\">" : "")
+                + "<button type=\"submit\" class=\"card-btn\" style=\"border:none;cursor:pointer;font-family:inherit;\">"
+                + "Да, отменить встречу</button></form>";
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_HTML)
+                .body(cancelPage("Отмена встречи", "Отменить встречу?",
+                        byOwner
+                            ? "Встреча будет удалена из календаря, гость получит уведомление об отмене."
+                            : "Встреча будет удалена из календаря, Инал получит уведомление об отмене. "
+                              + "Если передумали — просто закройте эту страницу.",
+                        false, form));
+    }
+
+    @PostMapping(value = "/cancel/{eventId}", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> cancel(@PathVariable String eventId,
                                          @RequestParam(name = "by", defaultValue = "guest") String by,
                                          @RequestParam(name = "token", required = false) String token) {
@@ -125,8 +161,12 @@ public class CalendarController {
     }
 
     private String cancelPage(String title, String heading, String body, boolean isError) {
+        return cancelPage(title, heading, body, isError,
+                "<a href=\"" + baseUrl + "\" class=\"card-btn\">← Вернуться на сайт</a>");
+    }
+
+    private String cancelPage(String title, String heading, String body, boolean isError, String actionHtml) {
         String accentColor = isError ? "#f87171" : "#6ee7b7";
-        String siteUrl = baseUrl;
         return """
                 <!DOCTYPE html>
                 <html lang="ru">
@@ -163,7 +203,7 @@ public class CalendarController {
                       <div class="card-body">
                         <p class="card-heading">%s</p>
                         <p class="card-text">%s</p>
-                        <a href="%s" class="card-btn">← Вернуться на сайт</a>
+                        %s
                       </div>
                       <div class="card-footer">
                         <span class="card-meta">inal.tuaev.ru · Inal Tuaev · Backend Developer</span>
@@ -172,6 +212,6 @@ public class CalendarController {
                   </div>
                 </body>
                 </html>
-                """.formatted(title, accentColor, accentColor, title.toUpperCase(), heading, body, siteUrl);
+                """.formatted(title, accentColor, accentColor, title.toUpperCase(), heading, body, actionHtml);
     }
 }

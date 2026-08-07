@@ -25,68 +25,54 @@ cd "$SCRIPT_DIR/backend"
 JAR_PATH=$(find "$SCRIPT_DIR/backend/build/libs" -name "*.jar" ! -name "*plain*" | head -1)
 echo "  JAR: $JAR_PATH"
 
-# ── 3. Копируем JAR, .env и watchdog на сервер ───────────────────────────────
+# ── 3. Копируем JAR, .env, watchdog и служебные файлы на сервер ──────────────
 echo "▶ Копирование на сервер..."
 ssh "$SERVER" "mkdir -p $DEPLOY_DIR"
 scp "$JAR_PATH" "$SERVER:$DEPLOY_DIR/$JAR_NAME"
 scp "$SCRIPT_DIR/.env" "$SERVER:$DEPLOY_DIR/.env"
 scp "$SCRIPT_DIR/backend/watchdog/watchdog.py" "$SERVER:$DEPLOY_DIR/watchdog.py"
+scp "$SCRIPT_DIR/deploy/start.sh" "$SERVER:$DEPLOY_DIR/start.sh"
+scp "$SCRIPT_DIR/deploy/logrotate.conf" "$SERVER:$DEPLOY_DIR/logrotate.conf"
 
-# ── 4. Перезапуск приложения ─────────────────────────────────────────────────
-echo "▶ Запуск приложения..."
+# ── 4. Перезапуск приложения и watchdog ──────────────────────────────────────
+echo "▶ Перезапуск..."
 ssh "$SERVER" bash -s -- "$DEPLOY_DIR" "$JAR_NAME" "$APP_PORT" << 'ENDSSH'
 set -e
 DEPLOY_DIR="$1"
 JAR_NAME="$2"
 APP_PORT="$3"
+export APP_PORT
 
-if [ -f "$DEPLOY_DIR/.env" ]; then
-  set -a; source "$DEPLOY_DIR/.env"; set +a
-fi
+chmod +x "$DEPLOY_DIR/start.sh"
 
-if pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1; then
-    echo "  Останавливаю старый процесс..."
-    pkill -f "java.*$JAR_NAME" || true
-    for i in $(seq 1 15); do
-        pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1 || break
-        sleep 1
-    done
-    if pgrep -f "java.*$JAR_NAME" > /dev/null 2>&1; then
-        echo "  Процесс не завершился за 15 с, kill -9..."
-        pkill -9 -f "java.*$JAR_NAME" || true
-        sleep 1
+stop_process() {
+    local pattern="$1"
+    if pgrep -f "$pattern" > /dev/null 2>&1; then
+        echo "  Останавливаю: $pattern..."
+        pkill -f "$pattern" || true
+        for i in $(seq 1 15); do
+            pgrep -f "$pattern" > /dev/null 2>&1 || break
+            sleep 1
+        done
+        if pgrep -f "$pattern" > /dev/null 2>&1; then
+            echo "  Процесс не завершился за 15 с, kill -9..."
+            pkill -9 -f "$pattern" || true
+            sleep 1
+        fi
     fi
-fi
+}
 
-# Ротация: не затираем историю логов при деплое, при превышении 100 МБ
-# сдвигаем текущий лог в app.log.1 (хранится одна предыдущая копия)
-if [ -f "$DEPLOY_DIR/app.log" ] && [ "$(stat -c%s "$DEPLOY_DIR/app.log")" -gt 104857600 ]; then
-    mv "$DEPLOY_DIR/app.log" "$DEPLOY_DIR/app.log.1"
-fi
+stop_process "java.*$JAR_NAME"
+stop_process "python3.*watchdog.py"
 
-nohup java -jar "$DEPLOY_DIR/$JAR_NAME" \
-    --server.port="$APP_PORT" \
-    >> "$DEPLOY_DIR/app.log" 2>&1 < /dev/null &
-echo "$!" > "$DEPLOY_DIR/app.pid"
-echo "✓ Готово. PID: $(cat $DEPLOY_DIR/app.pid)"
+"$DEPLOY_DIR/start.sh"
 
-# ── 5. Перезапуск watchdog-агента (независимо от приложения) ────────────────
-echo "▶ Запуск watchdog..."
-if pgrep -f "python3.*watchdog.py" > /dev/null 2>&1; then
-    echo "  Останавливаю старый watchdog..."
-    pkill -f "python3.*watchdog.py" || true
-    for i in $(seq 1 15); do
-        pgrep -f "python3.*watchdog.py" > /dev/null 2>&1 || break
-        sleep 1
-    done
-    if pgrep -f "python3.*watchdog.py" > /dev/null 2>&1; then
-        pkill -9 -f "python3.*watchdog.py" || true
-        sleep 1
-    fi
-fi
-
-nohup python3 "$DEPLOY_DIR/watchdog.py" \
-    >> "$DEPLOY_DIR/watchdog.log" 2>&1 < /dev/null &
-echo "$!" > "$DEPLOY_DIR/watchdog.pid"
-echo "✓ Watchdog готов. PID: $(cat $DEPLOY_DIR/watchdog.pid)"
+# ── 5. cron: автоподъём после ребута + ежедневный logrotate ──────────────────
+# Идемпотентно: строки с маркером пересоздаются, остальной crontab не трогаем
+CRON_MARKER="# resume-managed"
+( crontab -l 2>/dev/null | grep -v "$CRON_MARKER" || true
+  echo "@reboot sleep 30 && $DEPLOY_DIR/start.sh >> $DEPLOY_DIR/app.log 2>&1 $CRON_MARKER"
+  echo "17 3 * * * /usr/sbin/logrotate -s $DEPLOY_DIR/logrotate.state $DEPLOY_DIR/logrotate.conf $CRON_MARKER"
+) | crontab -
+echo "✓ cron настроен (автоподъём после ребута, ротация логов)"
 ENDSSH

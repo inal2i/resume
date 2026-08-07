@@ -71,6 +71,13 @@ public class WebSearchService {
             String snippetText = snippet.find() ? cleanHtml(snippet.group(1)) : "";
             results.add(new SearchResult(cleanHtml(title.group(2)), url, snippetText));
         }
+        if (results.isEmpty()) {
+            // Парсер держится на вёрстке DDG: если её сменят, поиск начнёт молча возвращать
+            // пусто — предупреждение в логе отличает это от честного «ничего не найдено»
+            log.warn("DDG search returned HTTP 200 but no results parsed (query='{}', body {} chars, "
+                    + "has result__body={}) — возможно, изменилась вёрстка", query,
+                    response.body().length(), response.body().contains("result__body"));
+        }
         return results;
     }
 

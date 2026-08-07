@@ -36,6 +36,7 @@ cd backend && ./gradlew bootJar
 - Проверить логи: `ssh historeel@historeel.ru "tail -n 100 ~/resume/app.log"`
 - Задеплоить: `./deploy.sh`
 - Коммиты и деплои делать только по явной просьбе пользователя.
+- Приложение и watchdog запускаются через `deploy/start.sh` (идемпотентный, копируется на сервер); `deploy.sh` регистрирует в user-crontab строку `@reboot` для автоподъёма после перезагрузки сервера и ежедневный `logrotate` (конфиг `deploy/logrotate.conf`, ротация `app.log`/`watchdog.log` при 50 МБ, copytruncate).
 
 ### Watchdog
 
@@ -61,7 +62,9 @@ Browser → Vite proxy (/api → :8080) → Spring Boot
 - **`service/ThemeService`** — генерирует AI-палитру цветов через GigaChat.
 - **`service/CalendarService`** — Google Calendar FreeBusy API (сервисный аккаунт из `resources/google-calendar-sa.json`), бронирование слотов, отправка email-подтверждения через Gmail SMTP.
 - **`api/ChatController`** — `POST /api/chat`, `POST /api/theme`, `POST /api/voice` (голосовой ввод для ESP32S3: сырой PCM → `YandexSttService` → `ResumeAgent`, ответ текстовый).
-- **`api/CalendarController`** — `GET /api/calendar/slots?date=`, `POST /api/calendar/book`.
+- **`api/CalendarController`** — `GET /api/calendar/slots?date=`, `POST /api/calendar/book`. Отмена встречи: `GET /api/calendar/cancel/{id}` показывает страницу подтверждения (без побочных эффектов — почтовые сканеры ходят по GET-ссылкам), само удаление — `POST` с кнопки этой страницы; owner-ссылки подписаны HMAC (`CANCEL_SECRET`). `bookSlot` повторяет все ограничения выдачи слотов (рабочие дни/часы, не в прошлом) и `synchronized` против двойного бронирования.
+- **`config/RateLimitFilter`** — пер-IP лимит запросов в минуту на платные эндпоинты (`/api/chat`, `/api/voice`, `/api/theme`, `/api/calendar/book`), при превышении — 429 с JSON `{"reply":…}`.
+- **`config/SecurityConfig`** — HTTP Basic Auth владельца. Если `CHAT_AUTH_PASSWORD` пуст, owner-режим отключается (генерируется случайный пароль) — сайт работает, залогиниться нельзя.
 - **`service/YandexSttService`** — потоковое распознавание речи через Yandex SpeechKit Recognizer v3 (gRPC, `stt.api.cloud.yandex.net:443`). Аудио — сырой PCM 16-bit little-endian mono, 16 кГц (см. `app.yandex.stt-sample-rate`). EOU внешний: конец фразы форсируется сразу после последнего чанка, без ожидания паузы.
 - **`config/WebConfig`** — CORS для dev-прокси.
 
@@ -86,9 +89,15 @@ AI отвечает массивом `actions`, которые `useStore.applyAc
 
 | Переменная | По умолчанию | Обязательна в prod |
 |---|---|---|
-| `GIGACHAT_CLIENT_ID` | из `application.yml` | нет |
-| `GIGACHAT_CLIENT_SECRET` | из `application.yml` | нет |
-| `MAIL_PASSWORD` | — | **да** |
-| `YANDEX_STT_API_KEY` | — | нужна для `/api/voice` |
+| `GIGACHAT_CLIENT_ID` / `GIGACHAT_CLIENT_SECRET` | — | **да** (без них приложение не стартует) |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | — | **да** (SMTP Gmail: письма календаря, контакт-форма, watchdog) |
+| `CHAT_AUTH_USER` / `CHAT_AUTH_PASSWORD` | `chat` / — | без пароля owner-режим отключён |
+| `CANCEL_SECRET` | — | без него owner-ссылки отмены не работают |
+| `GOOGLE_SA_JSON` | файл в resources | сервисный аккаунт Google (base64 JSON) |
+| `APP_BASE_URL` | `https://inal.tuaev.ru` | нет |
+| `YANDEX_STT_API_KEY` / `YANDEX_TTS_API_KEY` | — | нужны для `/api/voice` |
+| `MAILRU_IMAP_PASSWORD` / `GMAIL_IMAP_PASSWORD` / `ZPSHKA_IMAP_PASSWORD` | — | почтовые инструменты OwnerNode |
+| `TELEGRAM_API_ID_*` / `TELEGRAM_API_HASH_*` | — | Telegram-инструменты OwnerNode |
+| `MAX_TOKEN_PERSONAL` | — | MAX-инструменты OwnerNode |
 
-Файл `backend/src/main/resources/google-calendar-sa.json` (сервисный аккаунт Google) должен присутствовать в репозитории.
+Сервисный аккаунт Google: файл `backend/src/main/resources/google-calendar-sa.json` **не в репозитории** (`.gitignore`) — локально кладётся в resources, либо задаётся через `GOOGLE_SA_JSON` (base64). Клиент календаря инициализируется лениво: без него сайт стартует, недоступен только календарь.
