@@ -7,8 +7,8 @@ if [ -f "$SCRIPT_DIR/.env" ]; then
   set -a; source "$SCRIPT_DIR/.env"; set +a
 fi
 
-SERVER="historeel@historeel.ru"
-DEPLOY_DIR="/home/historeel/resume"
+SERVER="oklad@2.59.43.230"
+DEPLOY_DIR="/home/oklad/resume"
 JAR_NAME="resume.jar"
 APP_PORT=8081
 

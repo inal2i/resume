@@ -11,6 +11,7 @@ spring:
     gigachat:
       unsafe-ssl: true
       scope: GIGACHAT_API_PERS
+      base-url: https://api.giga.chat/v1/
       client-id: ${GIGACHAT_CLIENT_ID}
       client-secret: ${GIGACHAT_CLIENT_SECRET}
       chat:
