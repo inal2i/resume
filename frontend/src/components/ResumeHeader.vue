@@ -334,7 +334,7 @@ function toggleAiPrompt() {
   font-size: 11px;
   letter-spacing: .14em;
   text-transform: uppercase;
-  color: var(--ink-dim);
+  color: var(--accent);
   margin-bottom: 8px;
 }
 .projects-row {
