@@ -54,9 +54,22 @@
           <a href="https://t.me/inal2i" target="_blank" rel="noopener" class="link-pill">Telegram ↗</a>
           <a href="https://github.com/inal2i" target="_blank" rel="noopener" class="link-pill">GitHub ↗</a>
           <a href="https://gitflic.ru/user/inal2i" target="_blank" rel="noopener" class="link-pill">GitFlic ↗</a>
-          <a href="https://zpshka.ru" target="_blank" rel="noopener" class="link-pill">zpshka.ru ↗</a>
           <a href="/media/InalTuaev.pdf" download class="link-pill link-pill--cv">⬇ Скачать резюме</a>
           <button class="link-pill link-pill--book" @click="showCalendar">📅 Забронировать встречу</button>
+        </div>
+
+        <div class="projects-block">
+          <div class="projects-label">Мои проекты</div>
+          <div class="projects-row">
+            <a href="https://zpshka.ru" target="_blank" rel="noopener" class="project-card">
+              <span class="project-name">zpshka.ru</span>
+              <span class="project-arrow">↗</span>
+            </a>
+            <a href="https://inal2i.github.io/games/" target="_blank" rel="noopener" class="project-card">
+              <span class="project-name">Игры для детей</span>
+              <span class="project-arrow">↗</span>
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -311,4 +324,46 @@ function toggleAiPrompt() {
 .link-pill--cv:hover { background: var(--accent); color: #15110a; }
 .link-pill--book { border: 1px solid var(--panel-line); color: var(--ink); background: var(--chip); cursor: pointer; font-family: 'Manrope', sans-serif; font-size: 13px; font-weight: 600; }
 .link-pill--book:hover { border-color: var(--accent2); color: var(--accent2); }
+.projects-block {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--panel-line);
+}
+.projects-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  margin-bottom: 8px;
+}
+.projects-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.project-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--ink);
+  text-decoration: none;
+  font-family: 'Manrope', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  transition: border-color .2s, color .2s, transform .2s;
+}
+.project-card:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.project-arrow {
+  color: var(--accent);
+  font-size: 12px;
+}
 </style>
